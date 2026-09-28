@@ -1,5 +1,8 @@
+from django.db.utils import OperationalError, connection
+from django.conf import settings
 from django.contrib import admin
 
+from django.http import JsonResponse
 from django.urls import (
     include,
     path,
@@ -10,22 +13,55 @@ from rest_framework_simplejwt.views import (
 )
 
 
-urlpatterns = [
+def health_check(request):
+    if request.method != "GET":
+        return JsonResponse(
+            {"detail": "Method not allowed."},
+            status=405,
+        )
 
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+
+        return JsonResponse(
+            {
+                "status": "healthy",
+                "environment": settings.ENVIRONMENT,
+                "database": {
+                    "status": "connected",
+                },
+            },
+            status=200,
+        )
+
+    except OperationalError:
+        return JsonResponse(
+            {
+                "status": "unhealthy",
+                "environment": settings.ENVIRONMENT,
+                "database": {
+                    "status": "disconnected",
+                },
+            },
+            status=503,
+        )
+
+
+urlpatterns = [
+    # Health check endpoint
+    path("api/v1/health/", health_check, name="health-check"),
     # Django admin
     path(
         "admin/",
         admin.site.urls,
     ),
-
     # GharWork authentication
     path(
         "api/v1/auth/",
-        include(
-            "apps.accounts.urls"
-        ),
+        include("apps.accounts.urls"),
     ),
-
     # JWT refresh
     path(
         "api/v1/auth/token/refresh/",
