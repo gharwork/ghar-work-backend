@@ -20,7 +20,6 @@ from .models import (
     User,
 )
 
-
 # OTP CONFIGURATION
 
 OTP_LENGTH = 6
@@ -32,76 +31,44 @@ MAX_OTP_ATTEMPTS = 5
 
 # JWT
 
-def create_tokens_for_user(user):
-    """
-    Generate access and refresh JWT tokens.
-    """
 
-    refresh = RefreshToken.for_user(
-        user
-    )
+def create_tokens_for_user(user):
+
+    refresh = RefreshToken.for_user(user)
 
     return {
-        "access": str(
-            refresh.access_token
-        ),
-
-        "refresh": str(
-            refresh
-        ),
+        "access": str(refresh.access_token),
+        "refresh": str(refresh),
     }
 
 
 # OTP GENERATION
 
-def generate_otp():
-    """
-    Generate a cryptographically secure
-    six-digit OTP.
-    """
 
-    return "".join(
-        str(
-            secrets.randbelow(10)
-        )
-        for _ in range(OTP_LENGTH)
-    )
+def generate_otp():
+
+    return "".join(str(secrets.randbelow(10)) for _ in range(OTP_LENGTH))
 
 
 # OTP CREATION
+
 
 def invalidate_previous_otps(
     phone,
     purpose,
 ):
-    """
-    Expire all previous unused OTPs for the
-    same phone and purpose.
-    """
 
     OTPVerification.objects.filter(
         phone=phone,
         purpose=purpose,
         verified_at__isnull=True,
-    ).update(
-        expires_at=timezone.now()
-    )
+    ).update(expires_at=timezone.now())
 
 
 def create_otp(
     phone,
     purpose,
 ):
-    """
-    Create and securely hash an OTP.
-
-    Returns:
-        otp object
-        plaintext code
-
-    The plaintext code is ONLY intended for
-    the delivery service.
-    """
 
     invalidate_previous_otps(
         phone,
@@ -112,19 +79,9 @@ def create_otp(
 
     otp = OTPVerification.objects.create(
         phone=phone,
-
-        code_hash=make_password(
-            code
-        ),
-
+        code_hash=make_password(code),
         purpose=purpose,
-
-        expires_at=(
-            timezone.now()
-            + timedelta(
-                minutes=OTP_EXPIRY_MINUTES
-            )
-        ),
+        expires_at=(timezone.now() + timedelta(minutes=OTP_EXPIRY_MINUTES)),
     )
 
     return otp, code
@@ -132,21 +89,11 @@ def create_otp(
 
 # OTP VERIFICATION
 
+
 def verify_otp(
     otp,
     code,
 ):
-    """
-    Verify an OTP.
-
-    Returns:
-
-        (True, None)
-
-    or:
-
-        (False, error_message)
-    """
 
     if otp.verified_at:
 
@@ -155,20 +102,14 @@ def verify_otp(
             "OTP has already been used.",
         )
 
-    if (
-        otp.expires_at
-        <= timezone.now()
-    ):
+    if otp.expires_at <= timezone.now():
 
         return (
             False,
             "OTP has expired.",
         )
 
-    if (
-        otp.attempts
-        >= MAX_OTP_ATTEMPTS
-    ):
+    if otp.attempts >= MAX_OTP_ATTEMPTS:
 
         return (
             False,
@@ -184,9 +125,7 @@ def verify_otp(
 
     if valid:
 
-        otp.verified_at = (
-            timezone.now()
-        )
+        otp.verified_at = timezone.now()
 
     otp.save(
         update_fields=[
@@ -210,30 +149,11 @@ def verify_otp(
 
 # PHONE AUTHENTICATION
 
+
 @transaction.atomic
 def authenticate_phone(phone):
-    """
-    Authenticate a phone number.
 
-    Existing phone:
-        Login existing User.
-
-    New phone:
-        Create a new User and login.
-
-    Returns:
-        user
-        is_new_user
-    """
-
-    user = (
-        User.objects
-        .select_for_update()
-        .filter(
-            phone=phone
-        )
-        .first()
-    )
+    user = User.objects.select_for_update().filter(phone=phone).first()
 
     # Existing account
 
@@ -241,9 +161,7 @@ def authenticate_phone(phone):
 
         if not user.is_active:
 
-            raise ValueError(
-                "This account is inactive."
-            )
+            raise ValueError("This account is inactive.")
 
         user.is_verified = True
 
@@ -275,45 +193,24 @@ def authenticate_phone(phone):
 
 # PHONE LINKING
 
+
 @transaction.atomic
 def link_phone(
     user,
     phone,
 ):
-    """
-    Link a verified phone number to an existing User.
 
-    A phone number can belong to only one User.
-
-    The phone number is NEVER transferred from
-    another account.
-    """
-
-    existing_user = (
-        User.objects
-        .select_for_update()
-        .filter(
-            phone=phone
-        )
-        .first()
-    )
+    existing_user = User.objects.select_for_update().filter(phone=phone).first()
 
     # Phone belongs to another user.
     if existing_user:
 
-        if (
-            existing_user.id
-            == user.id
-        ):
+        if existing_user.id == user.id:
 
-            raise ValueError(
-                "This phone number is already "
-                "linked to your account."
-            )
+            raise ValueError("This phone number is already " "linked to your account.")
 
         raise ValueError(
-            "This phone number is already "
-            "associated with another account."
+            "This phone number is already " "associated with another account."
         )
 
     user.phone = phone
