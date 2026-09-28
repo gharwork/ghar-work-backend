@@ -1,20 +1,10 @@
-import uuid
-
 from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.models import AbstractBaseUser
-
 from django.db import models
-
 from django.db.models import Q
 
 
 class UserManager(BaseUserManager):
-    """
-    Custom manager for the GharWork User model.
-
-    GharWork uses passwordless authentication,
-    therefore normal users receive an unusable password.
-    """
 
     def create_user(
         self,
@@ -54,11 +44,6 @@ class UserManager(BaseUserManager):
         password=None,
         **extra_fields,
     ):
-        """
-        Superusers are mainly for Django admin.
-
-        Normal GharWork users remain passwordless.
-        """
 
         extra_fields.setdefault(
             "is_staff",
@@ -118,21 +103,6 @@ class UserManager(BaseUserManager):
 
 
 class User(AbstractBaseUser):
-    """
-    The identity/account of a GharWork user.
-
-    This model intentionally contains ONLY authentication
-    and identity-related information.
-
-    Profile information belongs to UserProfile later.
-    Worker information belongs to WorkerProfile later.
-    """
-
-    id = models.UUIDField(
-        primary_key=True,
-        default=uuid.uuid4,
-        editable=False,
-    )
 
     email = models.EmailField(
         unique=True,
@@ -212,15 +182,6 @@ class User(AbstractBaseUser):
 
 
 class OTPVerification(models.Model):
-    """
-    Temporary authentication verification record.
-
-    This is NOT part of the User table.
-
-    It exists to safely handle:
-        - phone signup/login
-        - phone linking
-    """
 
     class Purpose(models.TextChoices):
 
@@ -233,12 +194,6 @@ class OTPVerification(models.Model):
             "phone_link",
             "Phone Linking",
         )
-
-    id = models.UUIDField(
-        primary_key=True,
-        default=uuid.uuid4,
-        editable=False,
-    )
 
     phone = models.CharField(
         max_length=20,
