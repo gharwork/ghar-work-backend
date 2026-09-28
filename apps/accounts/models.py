@@ -159,6 +159,7 @@ class User(AbstractBaseUser):
     REQUIRED_FIELDS = []
 
     class Meta:
+        managed = False
         db_table = "users"
 
         constraints = [
@@ -225,6 +226,7 @@ class OTPVerification(models.Model):
     )
 
     class Meta:
+        managed = False
         db_table = "otp_verifications"
 
         indexes = [
