@@ -142,7 +142,7 @@ DATABASE_NAME = config(
     "DATABASE_NAME",
 )
 
-user = config(
+DATABASE_USER = config(
     "DATABASE_USER",
 )
 
