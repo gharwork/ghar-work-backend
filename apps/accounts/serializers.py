@@ -1,0 +1,156 @@
+# apps/accounts/serializers.py
+
+import phonenumbers
+
+from django.contrib.auth import get_user_model
+from rest_framework import serializers
+
+from .models import OTPVerification
+
+User = get_user_model()
+
+
+def normalize_phone(phone):
+    if not phone:
+        raise serializers.ValidationError(
+            "Phone number is required."
+        )
+
+    phone = phone.strip()
+
+    try:
+        parsed = phonenumbers.parse(
+            phone,
+            "PK",
+        )
+    except phonenumbers.NumberParseException:
+        raise serializers.ValidationError(
+            "Invalid phone number."
+        )
+
+    if not phonenumbers.is_valid_number(parsed):
+        raise serializers.ValidationError(
+            "Invalid phone number."
+        )
+
+    return phonenumbers.format_number(
+        parsed,
+        phonenumbers.PhoneNumberFormat.E164,
+    )
+
+
+class UserSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+
+        fields = [
+            "id",
+            "email",
+            "phone",
+            "role",
+            "is_verified",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "role",
+            "is_verified",
+            "created_at",
+            "updated_at",
+        ]
+
+
+class PhoneOTPRequestSerializer(serializers.Serializer):
+    phone = serializers.CharField(
+        max_length=20,
+    )
+
+    purpose = serializers.ChoiceField(
+        choices=[
+            OTPVerification.Purpose.PHONE_AUTH,
+            OTPVerification.Purpose.PHONE_LINK,
+        ],
+        default=OTPVerification.Purpose.PHONE_AUTH,
+    )
+
+    def validate_phone(self, value):
+        return normalize_phone(value)
+
+    def validate(self, attrs):
+        request = self.context["request"]
+
+        purpose = attrs["purpose"]
+        phone = attrs["phone"]
+
+        if purpose == OTPVerification.Purpose.PHONE_LINK:
+            if not request.user.is_authenticated:
+                raise serializers.ValidationError({
+                    "phone": "Authentication is required to link a phone number."
+                })
+
+            if request.user.phone == phone:
+                raise serializers.ValidationError({
+                    "phone": "This phone number is already linked to your account."
+                })
+
+            existing_user = User.objects.filter(
+                phone=phone
+            ).exists()
+
+            if existing_user:
+                raise serializers.ValidationError({
+                    "phone": (
+                        "This phone number is already associated "
+                        "with another account."
+                    )
+                })
+
+        return attrs
+
+
+class PhoneOTPVerifySerializer(serializers.Serializer):
+    phone = serializers.CharField(
+        max_length=20,
+    )
+
+    code = serializers.CharField(
+        min_length=6,
+        max_length=6,
+        trim_whitespace=True,
+    )
+
+    purpose = serializers.ChoiceField(
+        choices=[
+            OTPVerification.Purpose.PHONE_AUTH,
+            OTPVerification.Purpose.PHONE_LINK,
+        ],
+        default=OTPVerification.Purpose.PHONE_AUTH,
+    )
+
+    def validate_phone(self, value):
+        return normalize_phone(value)
+
+    def validate_code(self, value):
+        if not value.isdigit():
+            raise serializers.ValidationError(
+                "OTP must contain only numbers."
+            )
+
+        return value
+
+
+class GoogleAuthSerializer(serializers.Serializer):
+    id_token = serializers.CharField(
+        trim_whitespace=True,
+    )
+
+
+class LinkPhoneSerializer(serializers.Serializer):
+    phone = serializers.CharField(
+        max_length=20,
+    )
+
+    def validate_phone(self, value):
+        return normalize_phone(value)
