@@ -37,13 +37,14 @@ def health_check(request):
             status=200,
         )
 
-    except OperationalError:
+    except OperationalError as exc:
         return JsonResponse(
             {
                 "status": "unhealthy",
                 "environment": settings.ENVIRONMENT,
                 "database": {
                     "status": "disconnected",
+                    "error": str(exc),
                 },
             },
             status=503,
