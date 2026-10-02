@@ -51,7 +51,7 @@ def health_check(request):
 
 urlpatterns = [
     # Root endpoint
-    path("/", health_check, name="api-root"),
+    path("", health_check, name="api-root"),
     
     # Django admin
     path(
