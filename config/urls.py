@@ -1,4 +1,5 @@
-from django.db.utils import OperationalError, connection
+from django.db import connection
+from django.db.utils import OperationalError
 from django.conf import settings
 from django.contrib import admin
 
