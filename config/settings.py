@@ -38,7 +38,7 @@ ALLOWED_HOSTS = [
     host.strip()
     for host in config(
         "ALLOWED_HOSTS",
-        default="127.0.0.1,localhost",
+        default="127.0.0.1,localhost,ghar-work-backend-develop.vercel.app,ghar-work-backend-develop-gharwork.vercel.app",
     ).split(",")
     if host.strip()
 ]
