@@ -47,7 +47,6 @@ class UserSerializer(serializers.ModelSerializer):
             "id",
             "email",
             "phone",
-            "role",
             "is_verified",
             "created_at",
             "updated_at",
@@ -55,7 +54,6 @@ class UserSerializer(serializers.ModelSerializer):
 
         read_only_fields = [
             "id",
-            "role",
             "is_verified",
             "created_at",
             "updated_at",
