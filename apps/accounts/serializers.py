@@ -40,14 +40,20 @@ def normalize_phone(phone):
 
 
 class UserSerializer(serializers.ModelSerializer):
+    role_key = serializers.CharField(source="role.role_key", read_only=True, default=None)
+    role_display_name = serializers.CharField(source="role.role_display_name", read_only=True, default=None)
     
     class Meta:
         model = User
 
         fields = [
             "id",
+            "first_name",
+            "last_name",
             "email",
             "phone",
+            "role_key",
+            "role_display_name",
             "is_verified",
             "created_at",
             "updated_at",

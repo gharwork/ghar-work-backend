@@ -112,7 +112,7 @@ ASGI_APPLICATION = "config.asgi.application"
 #     gharwork schema
 
 
-DATABASE_SCHEMA = "gharwork_dev" if ENVIRONMENT == "development" else "gharwork"
+DATABASE_SCHEMA = "gharwork_dev" if ENVIRONMENT == "development" else "gharwork_prod"
 
 
 DATABASE_NAME = config(
@@ -173,11 +173,11 @@ REST_FRAMEWORK = {
 
 
 # JWT
-
+ACCESS_TOKEN_LIFETIME_MINUTES = 60 * 12
 SIMPLE_JWT = {
     # Access token lifetime
     "ACCESS_TOKEN_LIFETIME": timedelta(
-        minutes=15,
+        minutes=ACCESS_TOKEN_LIFETIME_MINUTES,
     ),
     # Refresh token lifetime
     "REFRESH_TOKEN_LIFETIME": timedelta(

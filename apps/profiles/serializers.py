@@ -3,6 +3,7 @@ from rest_framework import serializers
 from apps.roles.models import Role
 from .models import CustomerProfile, WorkerProfile
 from apps.categories.models import ServiceCategory
+from apps.categories.serializers import ServiceCategorySerializer
 
 
 class SetRoleSerializer(serializers.Serializer):
@@ -17,38 +18,44 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "user",
-            "full_name",
+            "first_name",
+            "last_name",
             "address_line",
+            "formatted_address",
             "city",
             "latitude",
             "longitude",
             "created_at",
             "updated_at",
         ]
+        
+        read_only_fields = ["id", "user", "created_at", "updated_at"]
 
 
 class WorkerProfileSerializer(serializers.ModelSerializer):
-
-    category_ids = serializers.PrimaryKeyRelatedField(
-        source="categories",
-        many=True,
-        queryset=ServiceCategory.objects.all(),
-    )
+    
+    categories = ServiceCategorySerializer(many=True,read_only=True)
 
     class Meta:
         model = WorkerProfile
         fields = [
             "id",
             "user",
-            "full_name",
+            "first_name",
+            "last_name",
             "cnic_number",
             "bio",
             "years_experience",
             "starting_price",
+            "address_line",
+            "formatted_address",
             "city",
+            "latitude",
+            "longitude",
             "is_verified_worker",
             "categories",
-            "category_ids",
             "created_at",
             "updated_at",
         ]
+        
+        read_only_fields = ["id", "user", "is_verified_worker", "created_at", "updated_at"]
