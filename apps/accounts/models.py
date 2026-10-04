@@ -104,6 +104,15 @@ class UserManager(BaseUserManager):
 
 class User(AbstractBaseUser):
 
+    role = models.ForeignKey(
+        "roles.Role",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        db_column="role_id",
+        related_name="users",
+    )
+    
     email = models.EmailField(
         unique=True,
         null=True,
@@ -150,17 +159,11 @@ class User(AbstractBaseUser):
     objects = UserManager()
 
     # Django requires a USERNAME_FIELD.
-    #
-    # GharWork itself does NOT authenticate using
-    # email/password. Google and phone OTP are handled
-    # explicitly by our authentication services.
     USERNAME_FIELD = "email"
-
     REQUIRED_FIELDS = []
 
     class Meta:
-        managed = False
-        db_table = "users"
+        db_table = "user"
 
         constraints = [
             models.CheckConstraint(
@@ -226,8 +229,7 @@ class OTPVerification(models.Model):
     )
 
     class Meta:
-        managed = False
-        db_table = "otp_verifications"
+        db_table = "otp_verification"
 
         indexes = [
             models.Index(
