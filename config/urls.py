@@ -54,7 +54,6 @@ def health_check(request):
 urlpatterns = [
     # Root endpoint
     path("", health_check, name="api-root"),
-    
     # Django admin
     path(
         "admin/",
@@ -71,4 +70,10 @@ urlpatterns = [
         TokenRefreshView.as_view(),
         name="token-refresh",
     ),
+    # Roles
+    path("api/v1/roles/", include("apps.roles.urls"), name="roles"),
+    # Profiles
+    path("api/v1/profiles/", include("apps.profiles.urls"), name="profiles"),
+    # Categories
+    path("api/v1/categories/", include("apps.categories.urls"), name="categories"),
 ]

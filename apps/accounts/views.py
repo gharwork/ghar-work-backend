@@ -12,8 +12,6 @@ from rest_framework.permissions import (
     IsAuthenticated,
 )
 
-from rest_framework.response import Response
-
 from rest_framework.views import APIView
 
 from rest_framework_simplejwt.exceptions import (
@@ -23,6 +21,8 @@ from rest_framework_simplejwt.exceptions import (
 from rest_framework_simplejwt.tokens import (
     RefreshToken,
 )
+
+from apps.common.api_response_builder import ApiResponse
 
 from .models import OTPVerification
 
@@ -34,23 +34,19 @@ from .serializers import (
 )
 
 from .services import (
-    authenticate_phone,
-    create_otp,
-    create_tokens_for_user,
-    link_phone,
-    verify_otp,
+    otp_service,
+    auth_service,
 )
-
 
 User = get_user_model()
 
 
 class PhoneOTPRequestView(APIView):
-
     permission_classes = [AllowAny]
 
     def post(self, request):
-
+        self.otp_service_instance = otp_service.OTPService()
+        
         serializer = PhoneOTPRequestSerializer(
             data=request.data,
             context={
@@ -58,44 +54,30 @@ class PhoneOTPRequestView(APIView):
             },
         )
 
-        serializer.is_valid(
-            raise_exception=True
-        )
+        serializer.is_valid(raise_exception=True)
 
         phone = serializer.validated_data["phone"]
-
         purpose = serializer.validated_data["purpose"]
 
-        otp, code = create_otp(
+        otp_record, otp_code = self.otp_service_instance.create_otp(
             phone,
             purpose,
         )
 
-        # DEVELOPMENT ONLY
-        print(
-            f"[GharWork OTP] "
-            f"phone={phone} "
-            f"code={code} "
-            f"expires_at={otp.expires_at}"
-        )
-
-        return Response(
-            {
-                "message": (
-                    "A verification code has been sent."
-                ),
-                "expires_in": 300,
-            },
-            status=status.HTTP_200_OK,
+        return ApiResponse.success(
+            message=f"A verification code has been sent. {otp_code}",
+            data={"expires_in": 300},
         )
 
 
 class PhoneOTPVerifyView(APIView):
-
     permission_classes = [AllowAny]
-
+    
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.auth_service_instance = auth_service.AuthService()
+        
     def post(self, request):
-
         serializer = PhoneOTPVerifySerializer(
             data=request.data,
             context={
@@ -103,19 +85,14 @@ class PhoneOTPVerifyView(APIView):
             },
         )
 
-        serializer.is_valid(
-            raise_exception=True
-        )
+        serializer.is_valid(raise_exception=True)
 
         phone = serializer.validated_data["phone"]
-
-        code = serializer.validated_data["code"]
-
+        otp_code = serializer.validated_data["code"]
         purpose = serializer.validated_data["purpose"]
 
-        otp = (
-            OTPVerification.objects
-            .filter(
+        otp_record = (
+            OTPVerification.objects.filter(
                 phone=phone,
                 purpose=purpose,
                 verified_at__isnull=True,
@@ -124,29 +101,31 @@ class PhoneOTPVerifyView(APIView):
             .first()
         )
 
-        if not otp:
-
-            return Response(
-                {
-                    "detail": (
-                        "No valid OTP request was found."
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST,
+        if not otp_record:
+            return ApiResponse.error(
+                message="No valid OTP request was found.",
             )
 
-        valid, error = verify_otp(
-            otp,
-            code,
-        )
+        result = self.otp_service_instance.verify_otp(otp_record, otp_code)
 
-        if not valid:
+        if result == self.otp_service_instance.OTPVerificationResult.ALREADY_USED:
+            return ApiResponse.error(
+                message="OTP has already been used.",
+            )
 
-            return Response(
-                {
-                    "detail": error,
-                },
-                status=status.HTTP_400_BAD_REQUEST,
+        if result == self.otp_service_instance.OTPVerificationResult.EXPIRED:
+            return ApiResponse.error(
+                message="OTP has expired.",
+            )
+
+        if result == self.otp_service_instance.OTPVerificationResult.MAX_ATTEMPTS:
+            return ApiResponse.error(
+                message="Maximum OTP attempts exceeded.",
+            )
+
+        if result == self.otp_service_instance.OTPVerificationResult.INVALID:
+            return ApiResponse.error(
+                message="Invalid OTP.",
             )
 
         if purpose == OTPVerification.Purpose.PHONE_LINK:
@@ -161,131 +140,85 @@ class PhoneOTPVerifyView(APIView):
         )
 
     def _authenticate_phone(self, phone):
-
         try:
-
-            user, is_new_user = authenticate_phone(
-                phone
-            )
+            user, is_new_user = self.auth_service_instance.authenticate_phone(phone)
 
         except ValueError as exc:
-
-            return Response(
-                {
-                    "detail": str(exc),
-                },
-                status=status.HTTP_403_FORBIDDEN,
+            return ApiResponse.error(
+                message=str(exc),
+                status_code=status.HTTP_403_FORBIDDEN,
             )
 
-        tokens = create_tokens_for_user(
-            user
-        )
+        tokens = self.auth_service_instance.create_tokens_for_user(user)
 
-        return Response(
-            {
-                "message": (
-                    "Account created successfully."
-                    if is_new_user
-                    else "Login successful."
-                ),
-
+        return ApiResponse.success(
+            message=(
+                "Account created successfully."
+                if is_new_user
+                else "Login successful."
+            ),
+            data={
                 "is_new_user": is_new_user,
-
-                "user": UserSerializer(
-                    user
-                ).data,
-
+                "user": UserSerializer(user).data,
                 "tokens": tokens,
             },
-
-            status=(
-                status.HTTP_201_CREATED
-                if is_new_user
-                else status.HTTP_200_OK
+            status_code=(
+                status.HTTP_201_CREATED if is_new_user else status.HTTP_200_OK
             ),
         )
 
     def _link_phone(self, request, phone):
 
         if not request.user.is_authenticated:
-
-            return Response(
-                {
-                    "detail": (
-                        "Authentication is required."
-                    )
-                },
-                status=status.HTTP_401_UNAUTHORIZED,
+            return ApiResponse.error(
+                message="Authentication is required.",
+                status_code=status.HTTP_401_UNAUTHORIZED,
             )
 
         try:
 
-            user = link_phone(
+            user = self.auth_service_instance.link_phone(
                 request.user,
                 phone,
             )
 
         except ValueError as exc:
-
-            return Response(
-                {
-                    "detail": str(exc),
-                },
-                status=status.HTTP_409_CONFLICT,
+            return ApiResponse.error(
+                message=str(exc),
+                status_code=status.HTTP_409_CONFLICT,
             )
 
-        return Response(
-            {
-                "message": (
-                    "Phone number linked successfully."
-                ),
-
-                "user": UserSerializer(
-                    user
-                ).data,
-            },
-
-            status=status.HTTP_200_OK,
+        return ApiResponse.success(
+            message="Phone number linked successfully.",
+            data=UserSerializer(user).data,
+            status_code=status.HTTP_200_OK,
         )
 
 
 class GoogleAuthView(APIView):
-
     permission_classes = [AllowAny]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.auth_service_instance = auth_service.AuthService()
+
     def post(self, request):
-
-        serializer = GoogleAuthSerializer(
-            data=request.data
-        )
-
-        serializer.is_valid(
-            raise_exception=True
-        )
-
-        google_token = (
-            serializer.validated_data["id_token"]
-        )
+        
+        serializer = GoogleAuthSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        google_token = serializer.validated_data["id_token"]
 
         try:
-
-            google_data = (
-                id_token.verify_oauth2_token(
-                    google_token,
-                    google_requests.Request(),
-                    config("GOOGLE_CLIENT_ID"),
-                )
+            google_data = id_token.verify_oauth2_token(
+                google_token,
+                google_requests.Request(),
+                config("GOOGLE_CLIENT_ID"),
             )
 
         except ValueError:
-
-            return Response(
-                {
-                    "detail": (
-                        "Invalid Google authentication token."
-                    )
-                },
-                status=status.HTTP_401_UNAUTHORIZED,
+            return ApiResponse.error(
+                message="Invalid Google token.",
+                status_code=status.HTTP_400_BAD_REQUEST,
             )
 
         google_id = google_data.get("sub")
@@ -298,57 +231,31 @@ class GoogleAuthView(APIView):
         )
 
         if not google_id:
-
-            return Response(
-                {
-                    "detail": (
-                        "Google account identifier "
-                        "is missing."
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST,
+            return ApiResponse.error(
+                message="Google ID is missing.",
+                status_code=status.HTTP_400_BAD_REQUEST,
             )
 
         if not email:
-
-            return Response(
-                {
-                    "detail": (
-                        "Google account email "
-                        "is missing."
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST,
+            return ApiResponse.error(
+                message="Google account email is missing.",
+                status_code=status.HTTP_400_BAD_REQUEST,
             )
 
         if not email_verified:
-
-            return Response(
-                {
-                    "detail": (
-                        "Google email is not verified."
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST,
+            return ApiResponse.error(
+                message="Google email is not verified.",
+                status_code=status.HTTP_400_BAD_REQUEST,
             )
 
         email = email.lower()
-
-        user = User.objects.filter(
-            google_id=google_id
-        ).first()
+        user = User.objects.filter(google_id=google_id).first()
 
         if user:
-
             if not user.is_active:
-
-                return Response(
-                    {
-                        "detail": (
-                            "This account is inactive."
-                        )
-                    },
-                    status=status.HTTP_403_FORBIDDEN,
+                return ApiResponse.error(
+                    message="This account is inactive.",
+                    status_code=status.HTTP_403_FORBIDDEN,
                 )
 
             user.is_verified = True
@@ -360,39 +267,24 @@ class GoogleAuthView(APIView):
                 ]
             )
 
-            tokens = create_tokens_for_user(
-                user
-            )
+            tokens = self.auth_service_instance.create_tokens_for_user(user)
 
-            return Response(
-                {
-                    "message": "Login successful.",
+            return ApiResponse.success(
+                message="Login Successful",
+                data={
                     "is_new_user": False,
-                    "user": UserSerializer(
-                        user
-                    ).data,
+                    "user": UserSerializer(user).data,
                     "tokens": tokens,
                 },
-                status=status.HTTP_200_OK,
+                status_code=status.HTTP_200_OK,
             )
 
-        existing_email_user = User.objects.filter(
-            email=email
-        ).first()
+        existing_email_user = User.objects.filter(email=email).first()
 
         if existing_email_user:
-
-            return Response(
-                {
-                    "detail": (
-                        "An account already exists "
-                        "with this email. "
-                        "Please authenticate using "
-                        "the existing method and link "
-                        "Google from account settings."
-                    )
-                },
-                status=status.HTTP_409_CONFLICT,
+            return ApiResponse.error(
+                message="An account with this email already exists. Please log in using your existing account.",
+                status_code=status.HTTP_409_CONFLICT,
             )
 
         user = User.objects.create(
@@ -401,83 +293,56 @@ class GoogleAuthView(APIView):
             is_active=True,
             is_verified=True,
         )
+        user.set_unusable_password()
 
-        tokens = create_tokens_for_user(
-            user
-        )
+        tokens = self.auth_service_instance.create_tokens_for_user(user)
 
-        return Response(
-            {
-                "message": (
-                    "Account created successfully."
-                ),
+        return ApiResponse.success(
+                message="Account created successfully.",
+                data={
                 "is_new_user": True,
-                "user": UserSerializer(
-                    user
-                ).data,
+                "user": UserSerializer(user).data,
                 "tokens": tokens,
             },
-            status=status.HTTP_201_CREATED,
+            status_code=status.HTTP_201_CREATED,
         )
 
 
 class CurrentUserView(APIView):
-
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-
-        return Response(
-            UserSerializer(
-                request.user
-            ).data,
-            status=status.HTTP_200_OK,
+        return ApiResponse.success(
+            message="Current user retrieved successfully.",
+            data=UserSerializer(request.user).data,
+            status_code=status.HTTP_200_OK,
         )
 
 
 class LogoutView(APIView):
-
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-
-        refresh_token = request.data.get(
-            "refresh"
-        )
+        refresh_token = request.data.get("refresh")
 
         if not refresh_token:
 
-            return Response(
-                {
-                    "refresh": (
-                        "Refresh token is required."
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST,
+            return ApiResponse.error(
+                message="Refresh token is required.",
+                status_code=status.HTTP_400_BAD_REQUEST,
             )
 
         try:
-
-            token = RefreshToken(
-                refresh_token
-            )
-
+            token = RefreshToken(refresh_token)
             token.blacklist()
 
         except TokenError:
-
-            return Response(
-                {
-                    "detail": (
-                        "Invalid or expired refresh token."
-                    )
-                },
-                status=status.HTTP_400_BAD_REQUEST,
+            return ApiResponse.error(
+                message="Invalid or expired refresh token.",
+                status_code=status.HTTP_400_BAD_REQUEST,
             )
 
-        return Response(
-            {
-                "message": "Logout successful."
-            },
-            status=status.HTTP_200_OK,
+        return ApiResponse.success(
+            message="Logout successful.",
+            status_code=status.HTTP_200_OK,
         )
