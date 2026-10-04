@@ -1,13 +1,35 @@
 from django.urls import path
 
-from apps.profiles.views import CustomerProfileView, SetRoleView, WorkerProfileView
+from .views import (
+    CustomerProfileView,
+    WorkerProfileView,
+    WorkerProfileDetailView,
+    CustomerProfileDetailView,
+    AdminCustomerProfileListView,
+    AdminWorkerProfileListView,
+)
 
 urlpatterns = [
-    path("role/", SetRoleView.as_view(), name="set-role"),
-    
     path("customer/", CustomerProfileView.as_view(), name="customer-profile"),
-    path("customer/<int:profile_id>/", CustomerProfileView.as_view(), name="customer-profile-detail"),
+    path(
+        "customer/<int:id>/",
+        CustomerProfileDetailView.as_view(),
+        name="customer-profile-detail",
+    ),
     
     path("worker/", WorkerProfileView.as_view(), name="worker-profile"),
-    path("worker/<int:profile_id>/", WorkerProfileView.as_view(), name="worker-profile-detail")
+    path(
+        "worker/<int:id>/",
+        WorkerProfileDetailView.as_view(),
+        name="worker-profile-detail",
+    ),
+    
+    path(
+        "admin/worker/", AdminWorkerProfileListView.as_view(), name="admin-worker-list"
+    ),
+    path(
+        "admin/customer/",
+        AdminCustomerProfileListView.as_view(),
+        name="admin-customer-list",
+    ),
 ]

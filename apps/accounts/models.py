@@ -13,15 +13,10 @@ class UserManager(BaseUserManager):
         **extra_fields,
     ):
         if not email and not phone:
-            raise ValueError(
-                "User must have either an email "
-                "or phone number."
-            )
+            raise ValueError("User must have either an email " "or phone number.")
 
         if email:
-            email = self.normalize_email(
-                email
-            ).lower()
+            email = self.normalize_email(email).lower()
 
         user = self.model(
             email=email,
@@ -32,9 +27,7 @@ class UserManager(BaseUserManager):
         # GharWork does not use passwords.
         user.set_unusable_password()
 
-        user.save(
-            using=self._db
-        )
+        user.save(using=self._db)
 
         return user
 
@@ -65,39 +58,23 @@ class UserManager(BaseUserManager):
             True,
         )
 
-        if extra_fields.get(
-            "is_staff"
-        ) is not True:
-            raise ValueError(
-                "Superuser must have "
-                "is_staff=True."
-            )
+        if extra_fields.get("is_staff") is not True:
+            raise ValueError("Superuser must have " "is_staff=True.")
 
-        if extra_fields.get(
-            "is_superuser"
-        ) is not True:
-            raise ValueError(
-                "Superuser must have "
-                "is_superuser=True."
-            )
+        if extra_fields.get("is_superuser") is not True:
+            raise ValueError("Superuser must have " "is_superuser=True.")
 
         user = self.model(
-            email=self.normalize_email(
-                email
-            ).lower(),
+            email=self.normalize_email(email).lower(),
             **extra_fields,
         )
 
         if password:
-            user.set_password(
-                password
-            )
+            user.set_password(password)
         else:
             user.set_unusable_password()
 
-        user.save(
-            using=self._db
-        )
+        user.save(using=self._db)
 
         return user
 
@@ -112,14 +89,14 @@ class User(AbstractBaseUser):
         db_column="role_id",
         related_name="users",
     )
-    
+    first_name = models.CharField(max_length=150, null=True, blank=True)
+    last_name = models.CharField(max_length=150, null=True, blank=True)
     email = models.EmailField(
         unique=True,
         null=True,
         blank=True,
         db_index=True,
     )
-
     phone = models.CharField(
         max_length=20,
         unique=True,
@@ -136,14 +113,13 @@ class User(AbstractBaseUser):
         db_index=True,
     )
 
+
     is_active = models.BooleanField(
         default=True,
     )
-
     is_verified = models.BooleanField(
         default=False,
     )
-
     is_staff = models.BooleanField(
         default=False,
     )
@@ -167,22 +143,13 @@ class User(AbstractBaseUser):
 
         constraints = [
             models.CheckConstraint(
-                condition=(
-                    Q(email__isnull=False)
-                    | Q(phone__isnull=False)
-                ),
-                name=(
-                    "user_must_have_email_or_phone"
-                ),
+                condition=(Q(email__isnull=False) | Q(phone__isnull=False)),
+                name=("user_must_have_email_or_phone"),
             ),
         ]
 
     def __str__(self):
-        return (
-            self.email
-            or self.phone
-            or str(self.id)
-        )
+        return self.email or self.phone or str(self.id)
 
 
 class OTPVerification(models.Model):
@@ -242,7 +209,4 @@ class OTPVerification(models.Model):
         ]
 
     def __str__(self):
-        return (
-            f"{self.phone} - "
-            f"{self.purpose}"
-        )
+        return f"{self.phone} - " f"{self.purpose}"
