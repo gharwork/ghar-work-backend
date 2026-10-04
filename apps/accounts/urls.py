@@ -6,6 +6,7 @@ from .views import (
     LogoutView,
     PhoneOTPRequestView,
     PhoneOTPVerifyView,
+    SetRoleView
 )
 
 
@@ -31,6 +32,9 @@ urlpatterns = [
         name="google-auth",
     ),
 
+    # SET ROLE
+    path("role/", SetRoleView.as_view(),name="set-role"),
+    
     # Current authenticated user
     path(
         "me/",

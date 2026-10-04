@@ -5,16 +5,17 @@ from apps.categories.models import ServiceCategory
 
 
 class CustomerProfile(models.Model):
-
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="customer_profile",
     )
 
-    full_name = models.CharField(max_length=150)
+    first_name = models.CharField(max_length=150)
+    last_name = models.CharField(max_length=150)
     address_line = models.CharField(max_length=255)
     city = models.CharField(max_length=100)
+    formatted_address = models.CharField(max_length=500, null=True, blank=True)
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
 
@@ -25,7 +26,7 @@ class CustomerProfile(models.Model):
         db_table = "customer_profile"
 
     def __str__(self):
-        return f"Customer: {self.full_name}"
+        return f"Customer: {self.first_name} {self.last_name}"
 
 
 class WorkerProfile(models.Model):
@@ -36,15 +37,20 @@ class WorkerProfile(models.Model):
         related_name="worker_profile",
     )
 
-    full_name = models.CharField(max_length=150)
+    first_name = models.CharField(max_length=150)
+    last_name = models.CharField(max_length=150)
     cnic_number = models.CharField(max_length=20, unique=True)
     bio = models.TextField(blank=True)
     years_experience = models.PositiveSmallIntegerField(default=0)
     starting_price = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True
     )
-    city = models.CharField(max_length=100)
     is_verified_worker = models.BooleanField(default=False)
+    address_line = models.CharField(max_length=255)
+    city = models.CharField(max_length=100)
+    formatted_address = models.CharField(max_length=500, null=True, blank=True)
+    latitude = models.FloatField(null=True, blank=True)
+    longitude = models.FloatField(null=True, blank=True)
 
     categories = models.ManyToManyField(
         ServiceCategory, related_name="worker_profiles", blank=True
@@ -57,4 +63,4 @@ class WorkerProfile(models.Model):
         db_table = "worker_profile"
 
     def __str__(self):
-        return f"Worker: {self.full_name}"
+        return f"Worker: {self.first_name} {self.last_name}"
