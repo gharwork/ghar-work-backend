@@ -1,4 +1,5 @@
-from django.db.utils import OperationalError, connection
+from django.db import connection
+from django.db.utils import OperationalError
 from django.conf import settings
 from django.contrib import admin
 
@@ -36,13 +37,14 @@ def health_check(request):
             status=200,
         )
 
-    except OperationalError:
+    except OperationalError as exc:
         return JsonResponse(
             {
                 "status": "unhealthy",
                 "environment": settings.ENVIRONMENT,
                 "database": {
                     "status": "disconnected",
+                    "error": str(exc),
                 },
             },
             status=503,
@@ -50,8 +52,8 @@ def health_check(request):
 
 
 urlpatterns = [
-    # Health check endpoint
-    path("api/v1/health/", health_check, name="health-check"),
+    # Root endpoint
+    path("", health_check, name="api-root"),
     # Django admin
     path(
         "admin/",
@@ -68,4 +70,10 @@ urlpatterns = [
         TokenRefreshView.as_view(),
         name="token-refresh",
     ),
+    # Roles
+    path("api/v1/roles/", include("apps.roles.urls"), name="roles"),
+    # Profiles
+    path("api/v1/profiles/", include("apps.profiles.urls"), name="profiles"),
+    # Categories
+    path("api/v1/categories/", include("apps.categories.urls"), name="categories"),
 ]
