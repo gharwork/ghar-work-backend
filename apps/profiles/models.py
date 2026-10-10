@@ -18,7 +18,8 @@ class CustomerProfile(models.Model):
     formatted_address = models.CharField(max_length=500, null=True, blank=True)
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
-
+    place_id = models.CharField(max_length=255, null=True, blank=True)
+    
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -51,7 +52,8 @@ class WorkerProfile(models.Model):
     formatted_address = models.CharField(max_length=500, null=True, blank=True)
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
-
+    place_id = models.CharField(max_length=255, null=True,blank=True)
+    
     categories = models.ManyToManyField(
         ServiceCategory, related_name="worker_profiles", blank=True
     )

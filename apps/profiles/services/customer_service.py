@@ -47,3 +47,7 @@ class CustomerProfileService:
         if city:
             queryset = queryset.filter(city__iexact=city)
         return queryset.order_by("-created_at")
+    
+    @staticmethod
+    def admin_delete_customer_profile_by_id(profile_id):
+        CustomerProfile.objects.get(id=profile_id).delete()
