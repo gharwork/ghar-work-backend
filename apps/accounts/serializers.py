@@ -66,6 +66,14 @@ class UserSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
 
+class AdminUserSerializer(UserSerializer):
+    class Meta(UserSerializer.Meta):
+        fields = UserSerializer.Meta.fields + ["is_active", "last_login"]
+        read_only_fields = UserSerializer.Meta.read_only_fields + ["is_active", "last_login"]
+
+class SetUserActiveStatusSerializer(serializers.Serializer):
+    is_active = serializers.BooleanField()
+
 
 class PhoneOTPRequestSerializer(serializers.Serializer):
     phone = serializers.CharField(

@@ -9,11 +9,6 @@ from django.urls import (
     path,
 )
 
-from rest_framework_simplejwt.views import (
-    TokenRefreshView,
-)
-
-
 def health_check(request):
     if request.method != "GET":
         return JsonResponse(
@@ -63,12 +58,6 @@ urlpatterns = [
     path(
         "api/v1/auth/",
         include("apps.accounts.urls"),
-    ),
-    # JWT refresh
-    path(
-        "api/v1/auth/token/refresh/",
-        TokenRefreshView.as_view(),
-        name="token-refresh",
     ),
     # Roles
     path("api/v1/roles/", include("apps.roles.urls"), name="roles"),

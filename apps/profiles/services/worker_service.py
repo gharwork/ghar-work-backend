@@ -49,6 +49,7 @@ class WorkerProfileService:
             raise PermissionError("You do not have permission to delete this profile.")
         profile.delete()
 
+    # ADMIN
     @staticmethod
     def list_all_worker_profiles(city=None, category=None, is_verified=None):
         queryset = WorkerProfile.objects.select_related("user").prefetch_related("categories")
@@ -59,3 +60,14 @@ class WorkerProfileService:
         if is_verified is not None:
             queryset = queryset.filter(is_verified_worker=is_verified)
         return queryset.order_by("-created_at")
+    
+    @staticmethod
+    def admin_update_worker_verification_by_id(profile_id,is_verified):
+        profile = WorkerProfile.objects.get(id=profile_id)
+        profile.is_verified_worker = is_verified
+        profile.save(update_fields=["is_verified_worker","updated_at"])
+        return profile
+    
+    @staticmethod
+    def admin_delete_worker_profile_by_id(profile_id):
+        WorkerProfile.objects.get(id=profile_id).delete()
