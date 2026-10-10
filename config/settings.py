@@ -169,6 +169,7 @@ REST_FRAMEWORK = {
     # PAGINATION
     "DEFAULT_PAGINATION_CLASS": "apps.common.custom_pagination.StandardResultsPagination",
     "PAGE_SIZE": 10,
+    "EXCEPTION_HANDLER":"apps.common.api_exception_handler.custom_exception_handler"
 }
 
 
