@@ -8,11 +8,13 @@ from django.contrib.auth.hashers import (
     make_password,
 )
 from enum import Enum
+import math
 
 # OTP CONFIGURATION
 OTP_LENGTH = 6
 OTP_EXPIRY_MINUTES = 5
 MAX_OTP_ATTEMPTS = 5
+RESEND_COOLDOWN_SECONDS = 30
 
 
 class OTPVerificationResult(Enum):
@@ -31,7 +33,6 @@ class OTPService:
     def generate_otp(self):
         return "".join(str(secrets.randbelow(10)) for _ in range(OTP_LENGTH))
 
-    # OTP CREATION
     def _invalidate_previous_otps(self):
         OTPVerification.objects.filter(
             phone=self.phone,
@@ -39,8 +40,19 @@ class OTPService:
             verified_at__isnull=True,
         ).update(expires_at=timezone.now())
 
-    def create_otp(self):
+    def seconds_until_resend_allowed(self):
+        last_otp = (
+            OTPVerification.objects.filter(phone=self.phone, purpose=self.purpose)
+            .order_by("-created_at")
+            .first()
+        )
+        if not last_otp:
+            return 0
+        elapsed = (timezone.now() - last_otp.created_at).total_seconds()
+        return max(0,math.ceil(RESEND_COOLDOWN_SECONDS - elapsed))
 
+    # OTP CREATION
+    def create_otp(self):
         self._invalidate_previous_otps()
 
         otp_code = self.generate_otp()
@@ -82,7 +94,4 @@ class OTPService:
             ]
         )
 
-        if valid:
-            return OTPVerificationResult.SUCCESS
-
-        return OTPVerificationResult.INVALID
+        return OTPVerificationResult.SUCCESS if valid else OTPVerificationResult.INVALID

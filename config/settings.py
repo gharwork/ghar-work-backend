@@ -32,14 +32,23 @@ SECRET_KEY = config(
 
 DEBUG = ENVIRONMENT == "development"
 
+# CORS
+CORS_ALLOWED_ORIGINS = [
+"http://localhost:5173",
+"http://127.0.0.1:5500/",
+"https://gharwork.vercel.app/",
+"https://gharwork-dev.vercel.app/"
 
+]
+
+# ALLOWED HOSTS
 ALLOWED_HOSTS = [
-    host.strip()
-    for host in config(
-        "ALLOWED_HOSTS",
-        default="127.0.0.1,localhost,ghar-work-backend-develop.vercel.app,ghar-work-backend-develop-gharwork.vercel.app",
-    ).split(",")
-    if host.strip()
+    "127.0.0.1",
+    "localhost",
+    "ghar-work-backend-develop.vercel.app",
+    "ghar-work-backend.vercel.app",
+    "ghar-work-backend-gharwork.vercel.app",
+    "ghar-work-backend-develop-gharwork.vercel.app"
 ]
 
 # APPLICATIONS
@@ -219,18 +228,6 @@ STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
-# CORS
-
-CORS_ALLOWED_ORIGINS = [
-    origin.strip()
-    for origin in config(
-        "CORS_ALLOWED_ORIGINS",
-        default="http://localhost:5173",
-    ).split(",")
-    if origin.strip()
-]
-
-
 # GOOGLE
 
 GOOGLE_CLIENT_ID = config(
@@ -238,6 +235,13 @@ GOOGLE_CLIENT_ID = config(
     default="",
 )
 
+# SMS GATEWAY ("SMS Gateway for Android", Cloud mode: sms-gate.app)
+SMS_DEV_MODE = config("SMS_DEV_MODE", default=(ENVIRONMENT == "development"), cast=bool)
+SMS_GATEWAY_URL = config("SMS_GATEWAY_URL", default="").rstrip("/")
+SMS_GATEWAY_USERNAME = config("SMS_GATEWAY_USERNAME", default="")
+SMS_GATEWAY_SIM_NUMBER = config("SMS_GATEWAY_SIM_NUMBER", default="2")
+SMS_GATEWAY_PASSWORD = config("SMS_GATEWAY_PASSWORD", default="")
+SMS_GATEWAY_ACTIVE_WITHIN_HOURS = config("SMS_GATEWAY_ACTIVE_WITHIN_HOURS", default=0, cast=int)
 
 # PRODUCTION SECURITY
 
