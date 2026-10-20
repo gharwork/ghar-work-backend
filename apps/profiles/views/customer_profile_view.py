@@ -1,72 +1,67 @@
-from rest_framework.views import APIView
-from rest_framework.permissions import IsAuthenticated
 from rest_framework import status
+from rest_framework.views import APIView
+
 from apps.common.api_response_builder import ApiResponse
+from apps.common.custom_pagination import StandardResultsPagination
+from apps.common.permissions import IsAdmin, IsCustomer, IsOwnerOrAdmin
 from ..models import CustomerProfile
 from ..serializers import CustomerProfileSerializer
 from ..services import CustomerProfileService
 
 
-class CustomerProfileView(APIView):
-    permission_classes = [IsAuthenticated]
+class CustomerProfileListCreateView(APIView):
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsCustomer()]
+        return [IsAdmin()]
 
     def post(self, request):
-        serializer = CustomerProfileSerializer(data=request.data)
+        serializer = CustomerProfileSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
 
         service = CustomerProfileService(request.user)
-        try:
-            profile = service.complete_customer_profile(serializer.validated_data)
-            return ApiResponse.success(
-                message="Customer Profile Completed Successfully",
-                data=CustomerProfileSerializer(profile).data,
-            )
-        except ValueError as e:
-            return ApiResponse.error(message=str(e))
+        profile = service.complete_customer_profile(serializer.validated_data)
+        return ApiResponse.success(
+            message="Customer Profile Completed Successfully",
+            data=CustomerProfileSerializer(profile).data,
+            status_code=status.HTTP_201_CREATED,
+        )
 
     def get(self, request):
-        try:
-            profile = CustomerProfile.objects.get(user=request.user)
-            return ApiResponse.success(data=CustomerProfileSerializer(profile).data)
-        except CustomerProfile.DoesNotExist:
-            return ApiResponse.error(message="Customer Profile does not exist.", status_code=status.HTTP_404_NOT_FOUND)
+        queryset = CustomerProfileService.list_all_customer_profiles()
+        paginator = StandardResultsPagination()
+        page = paginator.paginate_queryset(queryset, request)
+        serializer = CustomerProfileSerializer(page, many=True)
+        return paginator.get_paginated_response(serializer.data)
 
 
 class CustomerProfileDetailView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsOwnerOrAdmin]
 
     def get(self, request, id):
-        try:
-            profile = CustomerProfileService.get_customer_profile_by_id(id)
-        except CustomerProfile.DoesNotExist:
-            return ApiResponse.error(message="Customer profile not found.", status_code=status.HTTP_404_NOT_FOUND)
-
-        if profile.user_id != request.user.id:
-            return ApiResponse.error(message="You do not have permission to view this profile.", status_code=status.HTTP_403_FORBIDDEN)
-
+        service = CustomerProfileService(request.user)
+        profile = service.get_customer_profile(id)
         return ApiResponse.success(data=CustomerProfileSerializer(profile).data)
 
     def patch(self, request, id):
-        serializer = CustomerProfileSerializer(data=request.data, partial=True)
+        service = CustomerProfileService(request.user)
+        profile = service.get_customer_profile(id)
+
+        serializer = CustomerProfileSerializer(
+            profile, data=request.data, partial=True, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
 
-        service = CustomerProfileService(request.user)
-        try:
-            profile = service.update_customer_profile_by_id(id, serializer.validated_data)
-        except CustomerProfile.DoesNotExist:
-            return ApiResponse.error(message="Customer profile not found.", status_code=status.HTTP_404_NOT_FOUND)
-        except PermissionError as e:
-            return ApiResponse.error(message=str(e), status_code=status.HTTP_403_FORBIDDEN)
-
-        return ApiResponse.success(message="Customer profile updated.", data=CustomerProfileSerializer(profile).data)
+        profile = service.update_customer_profile_by_id(id, serializer.validated_data)
+        return ApiResponse.success(
+            message="Customer profile updated.",
+            data=CustomerProfileSerializer(profile).data,
+        )
 
     def delete(self, request, id):
         service = CustomerProfileService(request.user)
-        try:
-            service.delete_customer_profile_by_id(id)
-        except CustomerProfile.DoesNotExist:
-            return ApiResponse.error(message="Customer profile not found.", status_code=status.HTTP_404_NOT_FOUND)
-        except PermissionError as e:
-            return ApiResponse.error(message=str(e), status_code=status.HTTP_403_FORBIDDEN)
-
+        service.delete_customer_profile_by_id(id)
         return ApiResponse.success(message="Customer profile deleted.", data=None)
+
+
+CustomerProfileView = CustomerProfileListCreateView

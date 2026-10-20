@@ -1,21 +1,41 @@
 from rest_framework import serializers
 
-from apps.roles.models import Role
-from .models import CustomerProfile, WorkerProfile
 from apps.categories.models import ServiceCategory
 from apps.categories.serializers import ServiceCategorySerializer
+from .models import CustomerProfile, WorkerProfile
 
 
-class SetRoleSerializer(serializers.Serializer):
-    role_key = serializers.SlugRelatedField(
-        slug_field="role_key",
-        queryset=Role.objects.filter(
-            is_active=True, role_key__in=["CUSTOMER", "WORKER"]
-        ),
-    )
+def validate_profile_names(serializer_instance, attrs):
+    request = serializer_instance.context.get("request")
+    user = getattr(request, "user", None)
+    instance = getattr(serializer_instance, "instance", None)
+
+    first_name = attrs.get("first_name")
+    if first_name is None:
+        first_name = getattr(user, "first_name", None) or (instance.first_name if instance else None)
+
+    last_name = attrs.get("last_name")
+    if last_name is None:
+        last_name = getattr(user, "last_name", None) or (instance.last_name if instance else None)
+
+    errors = {}
+    if not first_name or not str(first_name).strip():
+        errors["first_name"] = ["First name is required."]
+    if not last_name or not str(last_name).strip():
+        errors["last_name"] = ["Last name is required."]
+
+    if errors:
+        raise serializers.ValidationError(errors)
+
+    attrs["first_name"] = str(first_name).strip()
+    attrs["last_name"] = str(last_name).strip()
+    return attrs
 
 
 class CustomerProfileSerializer(serializers.ModelSerializer):
+    first_name = serializers.CharField(required=False, max_length=150)
+    last_name = serializers.CharField(required=False, max_length=150)
+
     class Meta:
         model = CustomerProfile
         fields = [
@@ -23,24 +43,42 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
             "user",
             "first_name",
             "last_name",
-            "address_line",
             "formatted_address",
-            "city",
             "latitude",
             "longitude",
             "place_id",
+            "jobs_posted",
+            "jobs_completed",
+            "jobs_cancelled",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "user",
+            "jobs_posted",
+            "jobs_completed",
+            "jobs_cancelled",
             "created_at",
             "updated_at",
         ]
 
-        read_only_fields = ["id", "user", "created_at", "updated_at"]
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if self.instance is None or "first_name" in attrs or "last_name" in attrs:
+            attrs = validate_profile_names(self, attrs)
+        return attrs
 
 
 class WorkerProfileSerializer(serializers.ModelSerializer):
+    first_name = serializers.CharField(required=False, max_length=150)
+    last_name = serializers.CharField(required=False, max_length=150)
     categories = serializers.PrimaryKeyRelatedField(
         many=True,
         queryset=ServiceCategory.objects.all(),
+        required=False,
     )
+    is_verified_worker = serializers.BooleanField(required=False)
 
     class Meta:
         model = WorkerProfile
@@ -53,25 +91,31 @@ class WorkerProfileSerializer(serializers.ModelSerializer):
             "bio",
             "years_experience",
             "starting_price",
-            "address_line",
+            "is_verified_worker",
             "formatted_address",
-            "city",
             "latitude",
             "longitude",
             "place_id",
-            "is_verified_worker",
+            "jobs_completed",
+            "jobs_cancelled",
             "categories",
             "created_at",
             "updated_at",
         ]
-
         read_only_fields = [
             "id",
             "user",
-            "is_verified_worker",
+            "jobs_completed",
+            "jobs_cancelled",
             "created_at",
             "updated_at",
         ]
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if self.instance is None or "first_name" in attrs or "last_name" in attrs:
+            attrs = validate_profile_names(self, attrs)
+        return attrs
 
     def to_representation(self, instance):
         representation = super().to_representation(instance)
@@ -79,6 +123,32 @@ class WorkerProfileSerializer(serializers.ModelSerializer):
             instance.categories.all(), many=True
         ).data
         return representation
+
+
+class PublicWorkerProfileSerializer(serializers.ModelSerializer):
+    categories = ServiceCategorySerializer(many=True, read_only=True)
+
+    class Meta:
+        model = WorkerProfile
+        fields = [
+            "id",
+            "first_name",
+            "last_name",
+            "bio",
+            "years_experience",
+            "starting_price",
+            "is_verified_worker",
+            "formatted_address",
+            "latitude",
+            "longitude",
+            "place_id",
+            "jobs_completed",
+            "jobs_cancelled",
+            "categories",
+            "created_at",
+        ]
+        read_only_fields = fields
+
 
 class AdminVerifyWorkerSerializer(serializers.ModelSerializer):
     is_verified_worker = serializers.BooleanField()

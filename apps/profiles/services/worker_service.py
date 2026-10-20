@@ -1,4 +1,6 @@
 from django.db import transaction
+from apps.common.constants import RoleEnum
+from apps.common.exceptions import ForbiddenDomainError, NotFoundDomainError, ValidationDomainError
 from apps.profiles.models import WorkerProfile
 
 
@@ -8,14 +10,26 @@ class WorkerProfileService:
 
     def _fill_name_defaults(self, data):
         data = data.copy()
-        data.setdefault("first_name", self.user.first_name)
-        data.setdefault("last_name", self.user.last_name)
+        first_name = data.get("first_name") or getattr(self.user, "first_name", None)
+        last_name = data.get("last_name") or getattr(self.user, "last_name", None)
+
+        errors = {}
+        if not first_name or not str(first_name).strip():
+            errors["first_name"] = ["First name is required."]
+        if not last_name or not str(last_name).strip():
+            errors["last_name"] = ["Last name is required."]
+
+        if errors:
+            raise ValidationDomainError("First name and last name are required.", errors=errors)
+
+        data["first_name"] = str(first_name).strip()
+        data["last_name"] = str(last_name).strip()
         return data
 
     @transaction.atomic
     def complete_worker_profile(self, data):
-        if not self.user.role or self.user.role.role_key != "WORKER":
-            raise ValueError("User's role is not 'WORKER'.")
+        if not self.user.role or self.user.role.role_key != RoleEnum.WORKER:
+            raise ValidationDomainError("User's role is not 'WORKER'.")
 
         data = self._fill_name_defaults(data)
         categories = data.pop("categories", [])
@@ -24,15 +38,77 @@ class WorkerProfileService:
         profile.categories.set(categories)
         return profile
 
+    def get_worker_profile(self, profile_id):
+        try:
+            profile = (
+                WorkerProfile.objects.select_related("user")
+                .prefetch_related("categories")
+                .get(id=profile_id)
+            )
+        except WorkerProfile.DoesNotExist:
+            raise NotFoundDomainError("Worker profile not found.")
+
+        is_admin = bool(
+            self.user
+            and self.user.is_authenticated
+            and self.user.role
+            and self.user.role.role_key == RoleEnum.ADMIN
+        )
+        is_owner = bool(
+            self.user
+            and self.user.is_authenticated
+            and profile.user_id == self.user.id
+        )
+
+        if not (is_admin or is_owner):
+            # A non-owner, non-admin gets 404, so existence is not revealed
+            raise NotFoundDomainError("Worker profile not found.")
+        return profile
+
     @staticmethod
     def get_worker_profile_by_id(profile_id):
-        return WorkerProfile.objects.select_related("user").prefetch_related("categories").get(id=profile_id)
+        try:
+            return (
+                WorkerProfile.objects.select_related("user")
+                .prefetch_related("categories")
+                .get(id=profile_id)
+            )
+        except WorkerProfile.DoesNotExist:
+            raise NotFoundDomainError("Worker profile not found.")
+
+    @staticmethod
+    def get_public_or_full_worker_profile(caller_user, profile_id):
+        try:
+            profile = (
+                WorkerProfile.objects.select_related("user")
+                .prefetch_related("categories")
+                .get(id=profile_id)
+            )
+        except WorkerProfile.DoesNotExist:
+            raise NotFoundDomainError("Worker profile not found.")
+
+        is_admin = bool(
+            caller_user
+            and caller_user.is_authenticated
+            and caller_user.role
+            and caller_user.role.role_key == RoleEnum.ADMIN
+        )
+        is_owner = bool(
+            caller_user
+            and caller_user.is_authenticated
+            and profile.user_id == caller_user.id
+        )
+
+        if is_admin or is_owner:
+            return profile, True  # Full view
+
+        if not profile.is_verified_worker:
+            raise NotFoundDomainError("Worker profile not found.")
+        return profile, False  # Public view
 
     @transaction.atomic
     def update_worker_profile_by_id(self, profile_id, data):
-        profile = WorkerProfile.objects.get(id=profile_id)
-        if profile.user_id != self.user.id:
-            raise PermissionError("You do not have permission to modify this profile.")
+        profile = self.get_worker_profile(profile_id)
 
         data = data.copy()
         categories = data.pop("categories", None)
@@ -44,30 +120,33 @@ class WorkerProfileService:
         return profile
 
     def delete_worker_profile_by_id(self, profile_id):
-        profile = WorkerProfile.objects.get(id=profile_id)
-        if profile.user_id != self.user.id:
-            raise PermissionError("You do not have permission to delete this profile.")
+        profile = self.get_worker_profile(profile_id)
         profile.delete()
 
     # ADMIN
     @staticmethod
-    def list_all_worker_profiles(city=None, category=None, is_verified=None):
+    def list_all_worker_profiles(service_category=None, is_verified=None):
         queryset = WorkerProfile.objects.select_related("user").prefetch_related("categories")
-        if city:
-            queryset = queryset.filter(city__iexact=city)
-        if category:
-            queryset = queryset.filter(categories__service_key=category)
+        if service_category:
+            service_category = str(service_category).strip().upper()
+            queryset = queryset.filter(categories__service_key=service_category)
         if is_verified is not None:
             queryset = queryset.filter(is_verified_worker=is_verified)
         return queryset.order_by("-created_at")
-    
+
     @staticmethod
-    def admin_update_worker_verification_by_id(profile_id,is_verified):
-        profile = WorkerProfile.objects.get(id=profile_id)
+    def admin_update_worker_verification_by_id(profile_id, is_verified):
+        try:
+            profile = WorkerProfile.objects.get(id=profile_id)
+        except WorkerProfile.DoesNotExist:
+            raise NotFoundDomainError("Worker profile not found.")
         profile.is_verified_worker = is_verified
-        profile.save(update_fields=["is_verified_worker","updated_at"])
+        profile.save(update_fields=["is_verified_worker", "updated_at"])
         return profile
-    
+
     @staticmethod
     def admin_delete_worker_profile_by_id(profile_id):
-        WorkerProfile.objects.get(id=profile_id).delete()
+        try:
+            WorkerProfile.objects.get(id=profile_id).delete()
+        except WorkerProfile.DoesNotExist:
+            raise NotFoundDomainError("Worker profile not found.")

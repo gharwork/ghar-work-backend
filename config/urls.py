@@ -59,10 +59,23 @@ urlpatterns = [
         "api/v1/auth/",
         include("apps.accounts.urls"),
     ),
+    # Users (Admin)
+    path(
+        "api/v1/users/",
+        include("apps.accounts.user_urls"),
+    ),
     # Roles
     path("api/v1/roles/", include("apps.roles.urls"), name="roles"),
     # Profiles
     path("api/v1/profiles/", include("apps.profiles.urls"), name="profiles"),
     # Categories
     path("api/v1/categories/", include("apps.categories.urls"), name="categories"),
+    # Job Listings - Customer namespace
+    path("api/v1/customer/", include("apps.job_listings.customer_urls")),
+    # Job Listings - Worker namespace
+    path("api/v1/worker/", include("apps.job_listings.worker_urls")),
+    # Job Listings - Admin namespace
+    path("api/v1/job-listings/", include("apps.job_listings.admin_urls")),
+    # Bookings
+    path("api/v1/bookings/", include("apps.bookings.urls"), name="bookings"),
 ]

@@ -55,7 +55,7 @@ class PhoneOTPRequestView(APIView):
             data["dev_otp"] = otp_code  # dev only, never present when real SMS is on
 
         return ApiResponse.success(
-            message=f"A verification code has been sent. {otp_code}", data=data
+            message=f"A verification code has been sent.", data=data
         )
 
 

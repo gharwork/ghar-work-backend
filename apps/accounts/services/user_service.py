@@ -17,6 +17,7 @@ class UserService:
         queryset = User.objects.select_related("role")
 
         if role_key:
+            role_key = str(role_key).strip().upper()
             queryset = queryset.filter(role__role_key=role_key)
         if is_active is not None:
             queryset = queryset.filter(is_active=is_active)

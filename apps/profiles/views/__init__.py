@@ -1,10 +1,19 @@
-# apps/profiles/views/__init__.py
-from .customer_profile_view import CustomerProfileView, CustomerProfileDetailView
-from .worker_profile_view import WorkerProfileView, WorkerProfileDetailView
-from .admin_profile_view import (
-    AdminWorkerProfileListView,
-    AdminCustomerProfileListView,
-    AdminVerifyWorkerView,
-    AdminDeleteWorkerProfileView,
-    AdminDeleteCustomerProfileView,
+from .customer_profile_view import (
+    CustomerProfileDetailView,
+    CustomerProfileListCreateView,
+    CustomerProfileView,
 )
+from .worker_profile_view import (
+    WorkerProfileDetailView,
+    WorkerProfileListCreateView,
+    WorkerProfileView,
+)
+
+__all__ = [
+    "CustomerProfileListCreateView",
+    "CustomerProfileDetailView",
+    "CustomerProfileView",
+    "WorkerProfileListCreateView",
+    "WorkerProfileDetailView",
+    "WorkerProfileView",
+]

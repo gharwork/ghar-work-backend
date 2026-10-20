@@ -25,30 +25,36 @@ if ENVIRONMENT not in {
 
 # SECURITY
 
-SECRET_KEY = config(
-    "SECRET_KEY",
-)
+DJANGO_SECRET_KEY = config("DJANGO_SECRET_KEY", default=None)
+if not DJANGO_SECRET_KEY:
+    raise ValueError("DJANGO_SECRET_KEY environment variable is missing. It is required for startup.")
+if len(DJANGO_SECRET_KEY) < 50:
+    raise ValueError(
+        f"DJANGO_SECRET_KEY is too short ({len(DJANGO_SECRET_KEY)} characters). It must be at least 50 characters long."
+    )
+
+SECRET_KEY = DJANGO_SECRET_KEY
 
 
-DEBUG = ENVIRONMENT == "development"
+# DEBUG
+DEBUG = config("DEBUG", default=False, cast=bool)
 
 # CORS
 CORS_ALLOWED_ORIGINS = [
-"http://localhost:5173",
-"http://127.0.0.1:5500/",
-"https://gharwork.vercel.app/",
-"https://gharwork-dev.vercel.app/"
-
+    "http://localhost:5173",
+    "http://127.0.0.1:5500",
+    "https://gharwork.vercel.app",
+    "https://gharwork-dev.vercel.app",
 ]
 
 # ALLOWED HOSTS
 ALLOWED_HOSTS = [
-    "127.0.0.1",
-    "localhost",
-    "ghar-work-backend-develop.vercel.app",
-    "ghar-work-backend.vercel.app",
-    "ghar-work-backend-gharwork.vercel.app",
-    "ghar-work-backend-develop-gharwork.vercel.app"
+    host.strip()
+    for host in config(
+        "ALLOWED_HOSTS",
+        default="127.0.0.1,localhost,ghar-work-backend-develop.vercel.app,ghar-work-backend.vercel.app,ghar-work-backend-gharwork.vercel.app,ghar-work-backend-develop-gharwork.vercel.app",
+    ).split(",")
+    if host.strip()
 ]
 
 # APPLICATIONS
@@ -71,6 +77,8 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.categories",
     "apps.profiles",
+    "apps.job_listings",
+    "apps.bookings",
 ]
 
 # MIDDLEWARE
@@ -111,14 +119,6 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 
 ASGI_APPLICATION = "config.asgi.application"
-
-
-# DATABASE
-# Development:
-#     gharwork_dev schema
-#
-# Production:
-#     gharwork schema
 
 
 DATABASE_SCHEMA = "gharwork_dev" if ENVIRONMENT == "development" else "gharwork_prod"
