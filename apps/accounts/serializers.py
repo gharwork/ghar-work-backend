@@ -160,10 +160,20 @@ class GoogleAuthSerializer(serializers.Serializer):
     )
 
 
-class LinkPhoneSerializer(serializers.Serializer):
-    phone = serializers.CharField(
-        max_length=20,
-    )
 
-    def validate_phone(self, value):
-        return normalize_phone(value)
+class SetRoleSerializer(serializers.Serializer):
+    role_key = serializers.CharField(trim_whitespace=True)
+
+    def validate_role_key(self, value):
+        from apps.common.constants import RoleEnum
+        from apps.roles.models import Role
+
+        role_key = str(value).strip().upper()
+        if role_key not in [RoleEnum.CUSTOMER, RoleEnum.WORKER]:
+            raise serializers.ValidationError(
+                "Role must be either CUSTOMER or WORKER. Self-assigning ADMIN is not allowed."
+            )
+        try:
+            return Role.objects.get(role_key=role_key, is_active=True)
+        except Role.DoesNotExist:
+            raise serializers.ValidationError(f"Role '{role_key}' does not exist or is inactive.")

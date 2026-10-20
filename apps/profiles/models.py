@@ -10,16 +10,17 @@ class CustomerProfile(models.Model):
         on_delete=models.CASCADE,
         related_name="customer_profile",
     )
-
     first_name = models.CharField(max_length=150)
     last_name = models.CharField(max_length=150)
-    address_line = models.CharField(max_length=255)
-    city = models.CharField(max_length=100)
     formatted_address = models.CharField(max_length=500, null=True, blank=True)
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
     place_id = models.CharField(max_length=255, null=True, blank=True)
-    
+
+    jobs_posted = models.PositiveIntegerField(default=0)
+    jobs_completed = models.PositiveIntegerField(default=0)
+    jobs_cancelled = models.PositiveIntegerField(default=0)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -31,13 +32,11 @@ class CustomerProfile(models.Model):
 
 
 class WorkerProfile(models.Model):
-
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="worker_profile",
     )
-
     first_name = models.CharField(max_length=150)
     last_name = models.CharField(max_length=150)
     cnic_number = models.CharField(max_length=20, unique=True)
@@ -47,15 +46,19 @@ class WorkerProfile(models.Model):
         max_digits=10, decimal_places=2, null=True, blank=True
     )
     is_verified_worker = models.BooleanField(default=False)
-    address_line = models.CharField(max_length=255)
-    city = models.CharField(max_length=100)
     formatted_address = models.CharField(max_length=500, null=True, blank=True)
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
-    place_id = models.CharField(max_length=255, null=True,blank=True)
-    
+    place_id = models.CharField(max_length=255, null=True, blank=True)
+
+    jobs_completed = models.PositiveIntegerField(default=0)
+    jobs_cancelled = models.PositiveIntegerField(default=0)
+
     categories = models.ManyToManyField(
-        ServiceCategory, related_name="worker_profiles", blank=True
+        ServiceCategory,
+        related_name="worker_profiles",
+        blank=True,
+        db_table="worker_profile_categories",
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
