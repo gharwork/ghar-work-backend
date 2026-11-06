@@ -43,6 +43,8 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
             "user",
             "first_name",
             "last_name",
+            "address_line",
+            "city",
             "formatted_address",
             "latitude",
             "longitude",
@@ -80,6 +82,16 @@ class WorkerProfileSerializer(serializers.ModelSerializer):
     )
     is_verified_worker = serializers.BooleanField(required=False)
 
+    def validate_is_verified_worker(self, value):
+        from rest_framework.exceptions import PermissionDenied
+
+        if "is_verified_worker" not in self.initial_data:
+            return value
+        user = getattr(self.context.get("request"), "user", None)
+        if getattr(getattr(user, "role", None), "role_key", None) != "ADMIN":
+            raise PermissionDenied("Only admins can change verification status.")
+        return value
+
     class Meta:
         model = WorkerProfile
         fields = [
@@ -92,6 +104,8 @@ class WorkerProfileSerializer(serializers.ModelSerializer):
             "years_experience",
             "starting_price",
             "is_verified_worker",
+            "address_line",
+            "city",
             "formatted_address",
             "latitude",
             "longitude",
@@ -113,6 +127,8 @@ class WorkerProfileSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         attrs = super().validate(attrs)
+        if "is_verified_worker" not in self.initial_data:
+            attrs.pop("is_verified_worker", None)
         if self.instance is None or "first_name" in attrs or "last_name" in attrs:
             attrs = validate_profile_names(self, attrs)
         return attrs

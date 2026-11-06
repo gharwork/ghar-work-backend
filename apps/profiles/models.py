@@ -12,6 +12,8 @@ class CustomerProfile(models.Model):
     )
     first_name = models.CharField(max_length=150)
     last_name = models.CharField(max_length=150)
+    address_line = models.CharField(max_length=255, blank=True, default="")
+    city = models.CharField(max_length=100, blank=True, default="")
     formatted_address = models.CharField(max_length=500, null=True, blank=True)
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
@@ -46,6 +48,8 @@ class WorkerProfile(models.Model):
         max_digits=10, decimal_places=2, null=True, blank=True
     )
     is_verified_worker = models.BooleanField(default=False)
+    address_line = models.CharField(max_length=255, blank=True, default="")
+    city = models.CharField(max_length=100, blank=True, default="")
     formatted_address = models.CharField(max_length=500, null=True, blank=True)
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)

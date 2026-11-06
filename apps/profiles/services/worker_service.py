@@ -32,10 +32,11 @@ class WorkerProfileService:
             raise ValidationDomainError("User's role is not 'WORKER'.")
 
         data = self._fill_name_defaults(data)
-        categories = data.pop("categories", [])
+        categories = data.pop("categories", None)
 
         profile, _ = WorkerProfile.objects.update_or_create(user=self.user, defaults=data)
-        profile.categories.set(categories)
+        if categories is not None:
+            profile.categories.set(categories)
         return profile
 
     def get_worker_profile(self, profile_id):
