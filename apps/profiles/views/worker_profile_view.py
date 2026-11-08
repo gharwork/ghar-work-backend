@@ -94,4 +94,59 @@ class WorkerProfileDetailView(APIView):
         return ApiResponse.success(message="Worker profile deleted.", data=None)
 
 
+class NearbyWorkersView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        lat = request.query_params.get("latitude")
+        lon = request.query_params.get("longitude")
+
+        # Fallback to customer's saved profile coordinates if authenticated and not passed explicitly
+        if (not lat or not lon) and request.user and request.user.is_authenticated:
+            try:
+                cp = request.user.customer_profile
+                if cp and cp.latitude is not None and cp.longitude is not None:
+                    lat = cp.latitude
+                    lon = cp.longitude
+            except Exception:
+                pass
+
+        if not lat or not lon:
+            return ApiResponse.error(
+                message="Latitude and longitude are required to search nearby workers.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            latitude = float(lat)
+            longitude = float(lon)
+        except (ValueError, TypeError):
+            return ApiResponse.error(
+                message="Invalid latitude or longitude values.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        radius = request.query_params.get("radius_km") or request.query_params.get("radius", "5")
+        try:
+            radius_km = float(radius)
+            if radius_km <= 0:
+                radius_km = 5.0
+        except (ValueError, TypeError):
+            radius_km = 5.0
+
+        category = request.query_params.get("category")
+
+        workers = WorkerProfileService.find_nearby_workers(
+            latitude=latitude,
+            longitude=longitude,
+            category=category,
+            radius_km=radius_km,
+        )
+
+        paginator = StandardResultsPagination()
+        page = paginator.paginate_queryset(workers, request)
+        serializer = PublicWorkerProfileSerializer(page, many=True)
+        return paginator.get_paginated_response(serializer.data)
+
+
 WorkerProfileView = WorkerProfileListCreateView

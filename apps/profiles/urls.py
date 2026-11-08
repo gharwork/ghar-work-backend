@@ -3,6 +3,7 @@ from django.urls import path
 from .views import (
     CustomerProfileDetailView,
     CustomerProfileListCreateView,
+    NearbyWorkersView,
     WorkerProfileDetailView,
     WorkerProfileListCreateView,
 )
@@ -20,6 +21,11 @@ urlpatterns = [
         name="customer-profile-detail",
     ),
     # WORKERS
+    path(
+        "workers/nearby/",
+        NearbyWorkersView.as_view(),
+        name="worker-profile-nearby",
+    ),
     path(
         "workers/",
         WorkerProfileListCreateView.as_view(),

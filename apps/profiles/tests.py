@@ -180,3 +180,92 @@ class ProfileTests(TestCase):
         response3 = self.client.get(f"/api/v1/profiles/workers/{worker_profile.id}/")
         self.assertEqual(response3.status_code, status.HTTP_200_OK)
         self.assertIn("cnic_number", response3.data["data"])
+
+    def test_nearby_workers_search(self):
+        electric_cat = ServiceCategory.objects.create(service_name="Electrician", service_key="ELECTRICIAN")
+
+        # Worker 1: ~0.5 km away, Plumbing, verified
+        w1_user = User.objects.create_user(phone="+923000000001", role=self.worker_role)
+        w1 = WorkerProfile.objects.create(
+            user=w1_user,
+            first_name="Nearby",
+            last_name="Worker",
+            cnic_number="35201-0000001-1",
+            latitude=31.5250,
+            longitude=74.3600,
+            is_verified_worker=True,
+        )
+        w1.categories.set([self.category])
+
+        # Worker 2: ~2.5 km away, Electrician, verified
+        w2_user = User.objects.create_user(phone="+923000000002", role=self.worker_role)
+        w2 = WorkerProfile.objects.create(
+            user=w2_user,
+            first_name="Further",
+            last_name="Electrician",
+            cnic_number="35201-0000002-2",
+            latitude=31.5400,
+            longitude=74.3700,
+            is_verified_worker=True,
+        )
+        w2.categories.set([electric_cat])
+
+        # Worker 3: ~20 km away, Plumbing, verified (outside 5km)
+        w3_user = User.objects.create_user(phone="+923000000003", role=self.worker_role)
+        w3 = WorkerProfile.objects.create(
+            user=w3_user,
+            first_name="Far",
+            last_name="Worker",
+            cnic_number="35201-0000003-3",
+            latitude=31.7000,
+            longitude=74.5000,
+            is_verified_worker=True,
+        )
+        w3.categories.set([self.category])
+
+        # Worker 4: ~0.2 km away, Plumbing, UNVERIFIED (must be excluded)
+        w4_user = User.objects.create_user(phone="+923000000004", role=self.worker_role)
+        w4 = WorkerProfile.objects.create(
+            user=w4_user,
+            first_name="Unverified",
+            last_name="Worker",
+            cnic_number="35201-0000004-4",
+            latitude=31.5210,
+            longitude=74.3590,
+            is_verified_worker=False,
+        )
+        w4.categories.set([self.category])
+
+        # 1. Search without lat/lon -> 400
+        res = self.client.get("/api/v1/profiles/workers/nearby/")
+        self.assertEqual(res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 2. Search within 5km from (31.5204, 74.3587)
+        res = self.client.get("/api/v1/profiles/workers/nearby/?latitude=31.5204&longitude=74.3587&radius_km=5")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        results = res.data["data"]
+        self.assertEqual(len(results), 2)  # w1 and w2
+        self.assertEqual(results[0]["id"], w1.id)
+        self.assertEqual(results[1]["id"], w2.id)
+        self.assertTrue(results[0]["distance_km"] <= results[1]["distance_km"])
+        self.assertNotIn("cnic_number", results[0])
+
+        # 3. Filter by category "PLUMBING"
+        res_cat = self.client.get("/api/v1/profiles/workers/nearby/?latitude=31.5204&longitude=74.3587&category=PLUMBING")
+        self.assertEqual(res_cat.status_code, status.HTTP_200_OK)
+        results_cat = res_cat.data["data"]
+        self.assertEqual(len(results_cat), 1)
+        self.assertEqual(results_cat[0]["id"], w1.id)
+
+        # 4. Authenticated customer uses customer's profile lat/lon automatically
+        CustomerProfile.objects.create(
+            user=self.customer_user,
+            first_name="Ali",
+            last_name="Khan",
+            latitude=31.5204,
+            longitude=74.3587,
+        )
+        self.client.force_authenticate(user=self.customer_user)
+        res_cust = self.client.get("/api/v1/profiles/workers/nearby/?radius_km=5")
+        self.assertEqual(res_cust.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(res_cust.data["data"]), 2)

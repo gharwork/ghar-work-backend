@@ -4,6 +4,7 @@ from .customer_profile_view import (
     CustomerProfileView,
 )
 from .worker_profile_view import (
+    NearbyWorkersView,
     WorkerProfileDetailView,
     WorkerProfileListCreateView,
     WorkerProfileView,
@@ -16,4 +17,5 @@ __all__ = [
     "WorkerProfileListCreateView",
     "WorkerProfileDetailView",
     "WorkerProfileView",
+    "NearbyWorkersView",
 ]

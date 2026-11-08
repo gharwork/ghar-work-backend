@@ -1,6 +1,8 @@
 from django.db import transaction
+from django.db.models import Q
 from apps.common.constants import RoleEnum
 from apps.common.exceptions import ForbiddenDomainError, NotFoundDomainError, ValidationDomainError
+from apps.common.utils.geo import haversine_distance
 from apps.profiles.models import WorkerProfile
 
 
@@ -150,3 +152,37 @@ class WorkerProfileService:
             WorkerProfile.objects.get(id=profile_id).delete()
         except WorkerProfile.DoesNotExist:
             raise NotFoundDomainError("Worker profile not found.")
+
+    # NEARBY WORKERS SEARCH
+    @staticmethod
+    def find_nearby_workers(latitude, longitude, category=None, radius_km=5.0):
+        queryset = (
+            WorkerProfile.objects.filter(
+                is_verified_worker=True,
+                latitude__isnull=False,
+                longitude__isnull=False,
+            )
+            .select_related("user")
+            .prefetch_related("categories")
+            .distinct()
+        )
+
+        if category:
+            cat_str = str(category).strip()
+            if cat_str.isdigit():
+                queryset = queryset.filter(
+                    Q(categories__id=int(cat_str)) | Q(categories__service_key=cat_str.upper())
+                )
+            else:
+                queryset = queryset.filter(categories__service_key=cat_str.upper())
+
+        workers = list(queryset)
+        nearby = []
+        for worker in workers:
+            dist = haversine_distance(latitude, longitude, worker.latitude, worker.longitude)
+            if dist is not None and dist <= radius_km:
+                worker.distance_km = round(dist, 2)
+                nearby.append(worker)
+
+        nearby.sort(key=lambda w: w.distance_km)
+        return nearby
