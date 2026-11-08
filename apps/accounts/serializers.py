@@ -42,7 +42,19 @@ def normalize_phone(phone):
 class UserSerializer(serializers.ModelSerializer):
     role_key = serializers.CharField(source="role.role_key", read_only=True, default=None)
     role_display_name = serializers.CharField(source="role.role_display_name", read_only=True, default=None)
-    
+    customer_profile_id = serializers.IntegerField(source="customer_profile.id", read_only=True, default=None)
+    worker_profile_id = serializers.IntegerField(source="worker_profile.id", read_only=True, default=None)
+    onboarding_step = serializers.SerializerMethodField()
+
+    def get_onboarding_step(self, user):
+        role = getattr(user.role, "role_key", None)
+        if role is None:
+            return "choose_role"
+        if role == "ADMIN":
+            return "ready"
+        relation = "worker_profile" if role == "WORKER" else "customer_profile"
+        return "ready" if getattr(user, relation, None) is not None else "complete_profile"
+
     class Meta:
         model = User
 
@@ -54,6 +66,9 @@ class UserSerializer(serializers.ModelSerializer):
             "phone",
             "role_key",
             "role_display_name",
+            "customer_profile_id",
+            "worker_profile_id",
+            "onboarding_step",
             "is_verified",
             "created_at",
             "updated_at",
@@ -176,4 +191,4 @@ class SetRoleSerializer(serializers.Serializer):
         try:
             return Role.objects.get(role_key=role_key, is_active=True)
         except Role.DoesNotExist:
-            raise serializers.ValidationError(f"Role '{role_key}' does not exist or is inactive.")
+            raise serializers.ValidationError(f"Role '{role_key}' does not exist or is inactive.")

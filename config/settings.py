@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     "apps.profiles",
     "apps.job_listings",
     "apps.bookings",
+    "apps.chat",
 ]
 
 # MIDDLEWARE
@@ -244,6 +245,22 @@ SMS_GATEWAY_PASSWORD = config("SMS_GATEWAY_PASSWORD", default="")
 SMS_GATEWAY_ACTIVE_WITHIN_HOURS = config("SMS_GATEWAY_ACTIVE_WITHIN_HOURS", default=0, cast=int)
 
 # PRODUCTION SECURITY
+
+# Muvlk's developer application secret never enters a browser response.
+import json
+MUVLK_ENABLED = config("MUVLK_ENABLED", default=False, cast=bool)
+MUVLK_APP_ID = config("MUVLK_APP_ID", default="")
+MUVLK_APPLICATION_SECRET = config("MUVLK_APPLICATION_SECRET", default="")
+MUVLK_CONTROL_URL = config("MUVLK_CONTROL_URL", default="https://muvlk.onrender.com")
+MUVLK_SIGNALING_URL = config("MUVLK_SIGNALING_URL", default="wss://muvlk.onrender.com/v1")
+MUVLK_ALLOWED_ORIGINS = [item.strip() for item in config("MUVLK_ALLOWED_ORIGINS", default="https://gharwork-dev.vercel.app").split(",") if item.strip()]
+MUVLK_ICE_SERVERS = json.loads(config("MUVLK_ICE_SERVERS", default="[]"))
+MUVLK_ICE_POLICY = config("MUVLK_ICE_POLICY", default="all")
+MUVLK_RETENTION_SECONDS = config("MUVLK_RETENTION_SECONDS", default=2592000, cast=int)
+if not 1 <= MUVLK_RETENTION_SECONDS <= 31536000 or MUVLK_ICE_POLICY not in ("all", "relay"):
+    raise ValueError("Invalid Muvlk retention or ICE policy")
+from corsheaders.defaults import default_headers
+CORS_ALLOW_HEADERS = [*default_headers, "x-muvlk-history"]
 
 if ENVIRONMENT == "production":
 

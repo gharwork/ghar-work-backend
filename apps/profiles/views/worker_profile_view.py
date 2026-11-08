@@ -21,7 +21,10 @@ class WorkerProfileListCreateView(APIView):
         return [IsAdmin()]
 
     def post(self, request):
-        serializer = WorkerProfileSerializer(data=request.data, context={"request": request})
+        # Validate a repeated setup submission against its existing owner profile.
+        # This excludes the owner's own CNIC from the uniqueness check.
+        existing = WorkerProfile.objects.filter(user=request.user).first()
+        serializer = WorkerProfileSerializer(existing, data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
 
         service = WorkerProfileService(request.user)

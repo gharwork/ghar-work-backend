@@ -14,7 +14,7 @@ class UserService:
 
     @staticmethod
     def list_all_users(role_key=None, is_active=None, search=None):
-        queryset = User.objects.select_related("role")
+        queryset = User.objects.select_related("role", "customer_profile", "worker_profile")
 
         if role_key:
             role_key = str(role_key).strip().upper()

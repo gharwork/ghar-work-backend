@@ -1,0 +1,266 @@
+import base64
+import hashlib
+import json
+import re
+import secrets
+import time
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.exceptions import InvalidSignature
+from django.conf import settings
+from django.core import signing
+from django.db import transaction
+from django.db.models import Q, Sum
+from apps.bookings.models import Booking
+from .control import control, require, ChatError
+from .models import Conversation, Enrollment, Session, DeviceAccess, Ciphertext
+
+LIVE = ("IN_PROGRESS", "CANCEL_REQUESTED")
+READABLE = (*LIVE, "DONE", "CANCELLED")
+DEVICE_FIELDS = {"participantId", "deviceId", "origin", "authenticationPublicKey", "encryptionPublicKey"}
+ENVELOPE_FIELDS = {"version", "purpose", "algorithm", "appId", "conversationId", "sessionId", "id", "sender", "recipient", "target", "copy", "createdAt", "liveExpiresAt", "retainUntil", "nonce", "ciphertext"}
+
+
+def now():
+    return int(time.time() * 1000)
+
+
+def participant(user_id):
+    return f"gw_{user_id}"
+
+
+def exact(value, fields):
+    require(isinstance(value, dict) and set(value) == set(fields))
+
+
+def ident(value, length=64):
+    require(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]{1," + str(length) + "}", value))
+
+
+def decode(value, length=None):
+    require(isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]+", value))
+    try:
+        result = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+    except ValueError:
+        raise ChatError("chat_encoding") from None
+    require(base64.urlsafe_b64encode(result).decode().rstrip("=") == value and (length is None or len(result) == length))
+    return result
+
+
+def membership(user, booking_id, live=False, lock=False):
+    require(user.is_active and user.role and user.role.role_key in ("CUSTOMER", "WORKER"), "chat_forbidden", 403)
+    query = Booking.objects.select_related("customer_profile__user", "worker_profile__user", "job_listing__service_category")
+    if lock:
+        query = query.select_for_update(of=("self",))
+    booking = query.filter(pk=booking_id).filter(Q(customer_profile__user=user) | Q(worker_profile__user=user)).first()
+    require(booking is not None, "chat_not_found", 404)
+    require(booking.customer_profile.user.is_active and booking.worker_profile.user.is_active, "chat_member_inactive", 403)
+    require(booking.status in (LIVE if live else READABLE), "chat_booking_not_active", 403)
+    return booking
+
+
+def scope_for(conversation, enrollment):
+    return {"version": 1, "appId": settings.MUVLK_APP_ID, "accountId": participant(enrollment.user_id),
+            "conversationId": conversation.public_id, "deviceId": enrollment.device_id}
+
+
+def enrollment_checked(user, body, request_origin):
+    exact(body, DEVICE_FIELDS)
+    require(body["participantId"] == participant(user.pk), "chat_identity", 403)
+    ident(body["deviceId"])
+    require(body["origin"] == request_origin and request_origin in settings.MUVLK_ALLOWED_ORIGINS, "chat_origin", 403)
+    for field in ("authenticationPublicKey", "encryptionPublicKey"):
+        require(any(decode(body[field], 32)))
+
+
+def remember_snapshot(conversation, snapshot):
+    require(snapshot.get("appId") == settings.MUVLK_APP_ID and isinstance(snapshot.get("devices"), list), "chat_registry", 502)
+    decode(snapshot.get("sessionId"), 32)
+    Session.objects.update_or_create(id=snapshot["sessionId"], defaults={"conversation": conversation, "snapshot": snapshot})
+
+
+@transaction.atomic
+def authorize(user, booking_id, body, request_origin):
+    booking = membership(user, booking_id, live=True, lock=True)
+    enrollment_checked(user, body, request_origin)
+    conversation, _ = Conversation.objects.get_or_create(booking=booking)
+    enrolled = Enrollment.objects.filter(conversation=conversation, user=user).first()
+    if enrolled:
+        require(not enrolled.revoked and enrolled.device == body, "chat_device_reenrollment_required", 409)
+    else:
+        enrolled = Enrollment.objects.create(conversation=conversation, user=user, device_id=body["deviceId"], device=body)
+    current = Session.objects.filter(conversation=conversation, ended_at=None).order_by("-snapshot__createdAt").first()
+    snapshot = None
+    if current:
+        try:
+            snapshot = control(f"/sessions/{current.pk}")
+        except ChatError as error:
+            if error.status_code != 404:
+                raise
+        if not snapshot or snapshot["state"] != "active" or snapshot["expiresAt"] <= now() + 15000:
+            current.ended_at = now()
+            current.save(update_fields=["ended_at"])
+            snapshot = None
+    if snapshot is None:
+        # Keep all unexpired history registries. Never silently drop decryptable history.
+        require(Session.objects.filter(conversation=conversation).count() < 128, "chat_session_capacity", 409)
+        previous = Session.objects.filter(conversation=conversation).order_by("-snapshot__createdAt").first()
+        creation_key = hashlib.sha256(f"gharwork:{settings.MUVLK_APP_ID}:{booking.pk}:{previous.pk if previous else 'initial'}".encode()).hexdigest()
+        snapshot = control("/sessions", "POST", {"ttlSeconds": 86400, "maxParticipants": 2}, idempotency_key=creation_key)
+        remember_snapshot(conversation, snapshot)
+        # Previously approved offline devices keep their keys across session rotation.
+        for previous in Enrollment.objects.filter(conversation=conversation, revoked=False).exclude(user=user):
+            control(f'/sessions/{snapshot["sessionId"]}/participants', "POST", {**previous.device, "ttlSeconds": 600})
+    grant = control(f'/sessions/{snapshot["sessionId"]}/participants', "POST", {**body, "ttlSeconds": 600, "operations": ["signaling:join", "signaling:send"]})
+    snapshot = control(f'/sessions/{snapshot["sessionId"]}')
+    remember_snapshot(conversation, snapshot)
+    return {"grant": grant, "session": snapshot}
+
+
+def fetch_session(user, booking_id, session_id):
+    membership(user, booking_id, live=True)
+    require(Session.objects.filter(pk=session_id, conversation__booking_id=booking_id, ended_at=None).exists(), "chat_session_scope", 404)
+    snapshot = control(f"/sessions/{session_id}")
+    return snapshot
+
+
+def enrolled_for(user, booking_id, device, request_origin):
+    booking = membership(user, booking_id)
+    enrollment_checked(user, device, request_origin)
+    enrolled = Enrollment.objects.filter(conversation__booking=booking, user=user, revoked=False, device=device).select_related("conversation").first()
+    require(enrolled is not None, "chat_device_not_approved", 403)
+    return enrolled
+
+
+def challenge(user, booking_id, device, request_origin):
+    enrolled = enrolled_for(user, booking_id, device, request_origin)
+    DeviceAccess.objects.filter(expires_at__lte=now()).delete()
+    require(DeviceAccess.objects.filter(enrollment=enrolled, kind="challenge").count() < 8, "chat_challenge_limit", 429)
+    token = secrets.token_urlsafe(32)
+    DeviceAccess.objects.create(digest=hashlib.sha256(token.encode()).hexdigest(), enrollment=enrolled, kind="challenge", expires_at=now() + 30000)
+    return {"challenge": token, "message": "gharwork-history-v1:" + token}
+
+
+@transaction.atomic
+def history_authorize(user, booking_id, body, request_origin):
+    exact(body, {"scope", "enrollment", "challenge", "signature"})
+    enrolled = enrolled_for(user, booking_id, body["enrollment"], request_origin)
+    expected = scope_for(enrolled.conversation, enrolled)
+    require(body["scope"] == expected, "chat_history_scope", 403)
+    decode(body["challenge"], 32)
+    entry = DeviceAccess.objects.select_for_update().filter(digest=hashlib.sha256(body["challenge"].encode()).hexdigest(), enrollment=enrolled, kind="challenge", expires_at__gt=now()).first()
+    require(entry is not None, "chat_device_proof", 403)
+    try:
+        Ed25519PublicKey.from_public_bytes(decode(enrolled.device["authenticationPublicKey"], 32)).verify(decode(body["signature"], 64), ("gharwork-history-v1:" + body["challenge"]).encode())
+    except (ValueError, InvalidSignature):
+        raise ChatError("chat_device_proof", 403) from None
+    entry.delete()
+    token = secrets.token_urlsafe(32)
+    expires = now() + 120000
+    DeviceAccess.objects.create(digest=hashlib.sha256(token.encode()).hexdigest(), enrollment=enrolled, kind="history", expires_at=expires)
+    sessions = list(Session.objects.filter(conversation=enrolled.conversation).order_by("snapshot__createdAt"))
+    active = next((s for s in reversed(sessions) if s.ended_at is None and s.snapshot["expiresAt"] > now()), None)
+    can_send = enrolled.conversation.booking.status in LIVE and active is not None
+    return {"version": 1, "scope": expected, "participantId": participant(user.pk), "origin": request_origin,
+            "token": token, "expiresAt": expires, "permissions": ["read", "write", "delete"], "canSend": can_send,
+            "retentionSeconds": settings.MUVLK_RETENTION_SECONDS,
+            "sessions": [{"sessionId": s.pk, "devices": s.snapshot["devices"]} for s in sessions],
+            **({"activeSessionId": active.pk} if can_send else {})}
+
+
+def storage_access(user, booking_id, body, token, request_origin, write=False):
+    membership(user, booking_id, live=write)
+    require(isinstance(token, str) and len(token) == 43, "chat_history_access", 403)
+    access = DeviceAccess.objects.filter(digest=hashlib.sha256(token.encode()).hexdigest(), kind="history", expires_at__gt=now(), enrollment__user=user, enrollment__conversation__booking_id=booking_id, enrollment__revoked=False).select_related("enrollment__conversation").first()
+    require(access is not None, "chat_history_access", 403)
+    enrolled = access.enrollment
+    require(request_origin == enrolled.device["origin"] and request_origin in settings.MUVLK_ALLOWED_ORIGINS, "chat_origin", 403)
+    require(body["scope"] == scope_for(enrolled.conversation, enrolled), "chat_history_scope", 403)
+    return enrolled
+
+
+def validate_envelope(envelope, enrolled, sessions):
+    exact(envelope, ENVELOPE_FIELDS)
+    require(envelope["version"] == 1 and envelope["purpose"] == "muvlk-history-v1" and envelope["algorithm"] == "crypto_box_curve25519xsalsa20poly1305")
+    require(envelope["appId"] == settings.MUVLK_APP_ID and envelope["conversationId"] == enrolled.conversation.public_id, "chat_history_scope", 403)
+    ident(envelope["id"])
+    session = sessions.get(envelope["sessionId"])
+    require(session is not None, "chat_history_session", 403)
+    for key in ("sender", "recipient", "target"):
+        exact(envelope[key], DEVICE_FIELDS | {"peerId"})
+        require(envelope[key] in session.snapshot["devices"], "chat_history_device", 403)
+    sender, recipient, target = (envelope[k] for k in ("sender", "recipient", "target"))
+    require(envelope["copy"] in ("recipient", "sender") and target["peerId"] != sender["peerId"])
+    require((envelope["copy"] == "recipient" and target == recipient) or (envelope["copy"] == "sender" and sender == recipient))
+    # The sender may upload its two copies; the recipient may save only its received copy.
+    own = {**enrolled.device}
+    owns_sender = all(sender.get(k) == v for k, v in own.items())
+    owns_recipient = all(recipient.get(k) == v for k, v in own.items())
+    require(owns_sender or (owns_recipient and envelope["copy"] == "recipient"), "chat_history_author", 403)
+    for field in ("createdAt", "liveExpiresAt", "retainUntil"):
+        require(type(envelope[field]) is int)
+    created, live, retain = (envelope[k] for k in ("createdAt", "liveExpiresAt", "retainUntil"))
+    require(session.snapshot["createdAt"] <= created <= now() + 5000 and created <= live <= created + 60000 and live <= session.snapshot["expiresAt"])
+    require(session.ended_at is None or created <= session.ended_at, "chat_history_ended", 403)
+    require(now() < retain <= created + settings.MUVLK_RETENTION_SECONDS * 1000)
+    decode(envelope["nonce"], 24)
+    require(len(envelope["ciphertext"]) <= 65536 and len(decode(envelope["ciphertext"])) >= 16)
+    serialized = json.dumps(envelope, sort_keys=True, separators=(",", ":")).encode()
+    require(len(serialized) <= 65536)
+    return serialized
+
+
+@transaction.atomic
+def storage(user, booking_id, action, body, token, request_origin):
+    if action == "save":
+        membership(user, booking_id, live=True, lock=True)
+    exact(body, {"scope", *({"envelopes"} if action == "save" else {"query"} if action == "list" else set())})
+    enrolled = storage_access(user, booking_id, body, token, request_origin, write=action == "save")
+    conversation = Conversation.objects.select_for_update().get(pk=enrolled.conversation_id)
+    rows = Ciphertext.objects.filter(conversation=conversation)
+    own = rows.filter(recipient=user, device_id=enrolled.device_id)
+    if action == "delete":
+        own.delete()
+        return {"deleted": True}
+    if action == "save":
+        envelopes = body["envelopes"]
+        require(isinstance(envelopes, list) and 1 <= len(envelopes) <= 2)
+        require(len({e.get("id") for e in envelopes if isinstance(e, dict)}) == 1)
+        sessions = {s.pk: s for s in Session.objects.filter(conversation=conversation)}
+        rows.filter(retain_until__lte=now()).delete()
+        inserted = False
+        members = {participant(e.user_id): e for e in Enrollment.objects.filter(conversation=conversation, revoked=False)}
+        for envelope in envelopes:
+            serialized = validate_envelope(envelope, enrolled, sessions)
+            recipient = members.get(envelope["recipient"]["participantId"])
+            require(recipient and recipient.device_id == envelope["recipient"]["deviceId"], "chat_history_recipient", 403)
+            digest = hashlib.sha256(serialized).hexdigest()
+            previous = rows.filter(recipient_id=recipient.user_id, device_id=recipient.device_id, message_id=envelope["id"]).first()
+            if previous:
+                require(previous.digest == digest, "chat_ciphertext_conflict", 409)
+                continue
+            require(rows.count() < 10000 and (rows.aggregate(total=Sum("byte_size"))["total"] or 0) + len(serialized) <= 33554432, "chat_storage_capacity", 429)
+            Ciphertext.objects.create(conversation=conversation, recipient_id=recipient.user_id, device_id=recipient.device_id, message_id=envelope["id"], envelope=envelope, digest=digest, byte_size=len(serialized), retain_until=envelope["retainUntil"])
+            inserted = True
+        return {"inserted": inserted}
+    require(action == "list")
+    query = body["query"]
+    require(isinstance(query, dict) and set(query) <= {"limit", "direction", "cursor"})
+    limit, direction = query.get("limit", 50), query.get("direction", "older")
+    require(type(limit) is int and 1 <= limit <= 50 and direction in ("older", "newer"))
+    edge = 2**63 - 1 if direction == "older" else 0
+    cursor = query.get("cursor")
+    if cursor:
+        require(isinstance(cursor, str) and len(cursor) <= 2048)
+        try:
+            decoded = signing.loads(cursor, salt="gharwork-chat-cursor-v1")
+        except signing.BadSignature:
+            raise ChatError("chat_cursor", 403) from None
+        require(decoded["scope"] == body["scope"] and decoded["direction"] == direction, "chat_cursor_scope", 403)
+        edge = decoded["edge"]
+    matching = own.filter(retain_until__gt=now()).filter(**{"id__lt" if direction == "older" else "id__gt": edge}).order_by("-id" if direction == "older" else "id")
+    page = list(matching[:limit + 1])
+    selected = page[:limit]
+    result = {"version": 1, "envelopes": [row.envelope for row in selected]}
+    if direction == "newer" or len(page) > limit:
+        result["cursor"] = signing.dumps({"scope": body["scope"], "direction": direction, "edge": selected[-1].pk if selected else edge}, salt="gharwork-chat-cursor-v1")
+    return result
