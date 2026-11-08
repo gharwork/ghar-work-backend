@@ -85,6 +85,23 @@ class JobListingsAndSubmissionsTests(TestCase):
         listing = JobListing.objects.get(id=response.data["data"]["id"])
         self.assertEqual(listing.status, JobListingStatus.OPEN)
 
+    def test_customer_creates_listing_inheriting_profile_location(self):
+        self.client.force_authenticate(user=self.customer_user)
+        response = self.client.post(
+            "/api/v1/customer/job-listings/",
+            {
+                "service_category": self.cat_plumbing.id,
+                "title": "Fix pipe without sending address",
+                "budget": "2000.00",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        listing = JobListing.objects.get(id=response.data["data"]["id"])
+        self.assertEqual(listing.formatted_address, "Gulberg, Lahore")
+        self.assertEqual(listing.latitude, 31.5204)
+        self.assertEqual(listing.longitude, 74.3587)
+
     def test_customer_requesting_another_customer_listing_gets_404(self):
         listing = JobListing.objects.create(
             customer_profile=self.other_customer_profile,

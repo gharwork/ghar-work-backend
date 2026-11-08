@@ -36,6 +36,9 @@ class JobListingCreateSerializer(serializers.ModelSerializer):
     service_category = serializers.PrimaryKeyRelatedField(
         queryset=ServiceCategory.objects.filter(is_active=True),
     )
+    formatted_address = serializers.CharField(
+        required=False, allow_blank=True, max_length=500
+    )
 
     class Meta:
         model = JobListing

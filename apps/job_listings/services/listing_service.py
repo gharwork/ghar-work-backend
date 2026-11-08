@@ -5,6 +5,7 @@ from apps.common.exceptions import (
     ConflictDomainError,
     ForbiddenDomainError,
     NotFoundDomainError,
+    ValidationDomainError,
 )
 from apps.common.utils.geo import haversine_distance
 from apps.job_listings.models import JobListing, JobSubmission
@@ -27,6 +28,20 @@ class JobListingService:
         data = data.copy()
         data["customer_profile"] = customer_profile
         data["status"] = JobListingStatus.OPEN
+
+        # Auto-inherit location from customer_profile if not explicitly passed
+        if not data.get("formatted_address") or not str(data.get("formatted_address")).strip():
+            if customer_profile.formatted_address:
+                data["formatted_address"] = customer_profile.formatted_address
+            else:
+                raise ValidationDomainError("Service address is required. Please provide formatted_address or update your profile address.")
+
+        if data.get("latitude") is None:
+            data["latitude"] = customer_profile.latitude
+        if data.get("longitude") is None:
+            data["longitude"] = customer_profile.longitude
+        if not data.get("place_id"):
+            data["place_id"] = customer_profile.place_id
 
         listing = JobListing.objects.create(**data)
 

@@ -143,6 +143,7 @@ class WorkerProfileSerializer(serializers.ModelSerializer):
 
 class PublicWorkerProfileSerializer(serializers.ModelSerializer):
     categories = ServiceCategorySerializer(many=True, read_only=True)
+    distance_km = serializers.FloatField(read_only=True, required=False)
 
     class Meta:
         model = WorkerProfile
@@ -158,6 +159,7 @@ class PublicWorkerProfileSerializer(serializers.ModelSerializer):
             "latitude",
             "longitude",
             "place_id",
+            "distance_km",
             "jobs_completed",
             "jobs_cancelled",
             "categories",
