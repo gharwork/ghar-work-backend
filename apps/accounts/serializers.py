@@ -88,6 +88,7 @@ class AdminUserSerializer(UserSerializer):
 
 class SetUserActiveStatusSerializer(serializers.Serializer):
     is_active = serializers.BooleanField()
+    reason = serializers.CharField(max_length=500, required=False, allow_blank=True)
 
 
 class PhoneOTPRequestSerializer(serializers.Serializer):

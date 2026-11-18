@@ -1,0 +1,28 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("auth/login/", views.AdminLoginView.as_view(), name="admin-login"),
+    path("stats/", views.DashboardStatsView.as_view(), name="admin-stats"),
+    path("audit-logs/", views.AuditLogListView.as_view(), name="admin-audit-logs"),
+    path("categories/", views.CategoryListCreateView.as_view(), name="admin-categories"),
+    path("categories/<int:id>/", views.CategoryDetailView.as_view(), name="admin-category-detail"),
+    path("bookings/", views.AdminBookingListView.as_view(), name="admin-bookings"),
+    path(
+        "bookings/<int:id>/resolve-cancel/",
+        views.AdminBookingResolveView.as_view(),
+        name="admin-booking-resolve",
+    ),
+    path("job-listings/", views.AdminJobListingListView.as_view(), name="admin-job-listings"),
+    path(
+        "job-listings/<int:id>/cancel/",
+        views.AdminJobListingCancelView.as_view(),
+        name="admin-job-listing-cancel",
+    ),
+    path(
+        "workers/<int:id>/verification/",
+        views.AdminWorkerVerificationView.as_view(),
+        name="admin-worker-verification",
+    ),
+]

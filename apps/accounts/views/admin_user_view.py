@@ -4,6 +4,8 @@ from rest_framework.views import APIView
 from apps.common.permissions import IsAdmin
 from ..serializers import AdminUserSerializer, SetUserActiveStatusSerializer
 from apps.accounts.services.user_service import UserService
+from apps.administration.models import AuditAction, AuditTarget
+from apps.administration.services import AuditService
 from apps.common.api_response_builder import ApiResponse
 from rest_framework import status
 
@@ -43,6 +45,13 @@ class UserStatusView(APIView):
         except PermissionError as e:
             return ApiResponse.error(message=str(e), status_code=status.HTTP_403_FORBIDDEN)
 
+        AuditService.record(
+            request,
+            AuditAction.USER_ACTIVATED if is_active else AuditAction.USER_DEACTIVATED,
+            AuditTarget.USER,
+            user,
+            note=serializer.validated_data.get("reason", ""),
+        )
         return ApiResponse.success(
             message="User Activated." if is_active else "User Deactivated.",
             data=AdminUserSerializer(user).data,

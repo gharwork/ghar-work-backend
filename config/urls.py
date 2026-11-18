@@ -48,6 +48,7 @@ def health_check(request):
 
 urlpatterns = [
     path("api/v1/chat/", include("apps.chat.urls")),
+    path("api/v1/admin/", include("apps.administration.urls")),
     # Root endpoint
     path("", health_check, name="api-root"),
     # Django admin

@@ -1,6 +1,7 @@
 import logging
 from django.conf import settings
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied as DjangoPermissionDenied
+from django.db.models import ProtectedError
 from django.http import Http404
 from rest_framework import status
 from rest_framework.exceptions import (
@@ -70,6 +71,16 @@ def custom_exception_handler(exc, context):
     if isinstance(exc, ConflictDomainError):
         return Response(
             {"success": False, "message": exc.message, "data": getattr(exc, "errors", None)},
+            status=status.HTTP_409_CONFLICT,
+        )
+
+    if isinstance(exc, ProtectedError):
+        return Response(
+            {
+                "success": False,
+                "message": "This record is linked to jobs or bookings and cannot be deleted.",
+                "data": None,
+            },
             status=status.HTTP_409_CONFLICT,
         )
 

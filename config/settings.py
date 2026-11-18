@@ -80,6 +80,7 @@ INSTALLED_APPS = [
     "apps.job_listings",
     "apps.bookings",
     "apps.chat",
+    "apps.administration",
 ]
 
 # MIDDLEWARE
@@ -179,6 +180,7 @@ REST_FRAMEWORK = {
     # PAGINATION
     "DEFAULT_PAGINATION_CLASS": "apps.common.custom_pagination.StandardResultsPagination",
     "PAGE_SIZE": 10,
+    "DEFAULT_THROTTLE_RATES": {"admin": "240/minute", "admin_login": "10/minute"},
     "EXCEPTION_HANDLER":"apps.common.api_exception_handler.custom_exception_handler"
 }
 

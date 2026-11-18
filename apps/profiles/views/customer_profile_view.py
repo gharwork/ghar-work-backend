@@ -1,6 +1,9 @@
 from rest_framework import status
 from rest_framework.views import APIView
 
+from apps.administration.models import AuditAction, AuditTarget
+from apps.administration.services import AuditService
+from apps.administration.services.audit_service import person_label
 from apps.common.api_response_builder import ApiResponse
 from apps.common.custom_pagination import StandardResultsPagination
 from apps.common.permissions import IsAdmin, IsCustomer, IsOwnerOrAdmin
@@ -53,6 +56,13 @@ class CustomerProfileDetailView(APIView):
         serializer.is_valid(raise_exception=True)
 
         profile = service.update_customer_profile_by_id(id, serializer.validated_data)
+        AuditService.record_if_admin(
+            request,
+            AuditAction.PROFILE_UPDATED,
+            AuditTarget.CUSTOMER_PROFILE,
+            profile,
+            metadata={"fields": sorted(serializer.validated_data)},
+        )
         return ApiResponse.success(
             message="Customer profile updated.",
             data=CustomerProfileSerializer(profile).data,
@@ -60,7 +70,11 @@ class CustomerProfileDetailView(APIView):
 
     def delete(self, request, id):
         service = CustomerProfileService(request.user)
+        label = person_label(service.get_customer_profile(id))
         service.delete_customer_profile_by_id(id)
+        AuditService.record_if_admin(
+            request, AuditAction.PROFILE_DELETED, AuditTarget.CUSTOMER_PROFILE, id, target_label=label
+        )
         return ApiResponse.success(message="Customer profile deleted.", data=None)
 
 

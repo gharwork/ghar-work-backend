@@ -2,6 +2,9 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 
+from apps.administration.models import AuditAction, AuditTarget
+from apps.administration.services import AuditService
+from apps.administration.services.audit_service import person_label
 from apps.common.api_response_builder import ApiResponse
 from apps.common.constants import RoleEnum
 from apps.common.custom_pagination import StandardResultsPagination
@@ -86,6 +89,17 @@ class WorkerProfileDetailView(APIView):
         serializer.is_valid(raise_exception=True)
 
         profile = service.update_worker_profile_by_id(id, serializer.validated_data)
+        action = AuditAction.PROFILE_UPDATED
+        if "is_verified_worker" in serializer.validated_data:
+            verified = profile.is_verified_worker
+            action = AuditAction.WORKER_VERIFIED if verified else AuditAction.WORKER_UNVERIFIED
+        AuditService.record_if_admin(
+            request,
+            action,
+            AuditTarget.WORKER_PROFILE,
+            profile,
+            metadata={"fields": sorted(serializer.validated_data)},
+        )
         return ApiResponse.success(
             message="Worker profile updated.",
             data=WorkerProfileSerializer(profile).data,
@@ -93,7 +107,11 @@ class WorkerProfileDetailView(APIView):
 
     def delete(self, request, id):
         service = WorkerProfileService(request.user)
+        label = person_label(service.get_worker_profile(id))
         service.delete_worker_profile_by_id(id)
+        AuditService.record_if_admin(
+            request, AuditAction.PROFILE_DELETED, AuditTarget.WORKER_PROFILE, id, target_label=label
+        )
         return ApiResponse.success(message="Worker profile deleted.", data=None)
 
 
