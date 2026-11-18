@@ -1,7 +1,7 @@
 import base64
 import hashlib
 import secrets
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from django.test import TestCase
@@ -12,6 +12,7 @@ from apps.categories.models import ServiceCategory
 from apps.profiles.models import CustomerProfile, WorkerProfile
 from apps.job_listings.models import JobListing
 from apps.bookings.models import Booking
+from .control import ChatError, control
 from .models import Conversation, Enrollment, Session, DeviceAccess, Ciphertext
 from .services import now, scope_for
 
@@ -133,3 +134,22 @@ class ChatTests(TestCase):
         with patch("apps.chat.signals.control"):
             self.worker.is_active = False; self.worker.save()
         self.assertEqual(self.post("history/list/", {"scope": self.scope, "query": {}}).status_code, 403)
+
+
+class ControlTests(TestCase):
+    def call(self, *arguments):
+        reply = MagicMock(status_code=404, ok=False)
+        reply.__enter__.return_value = reply
+        reply.iter_content.return_value = [b"{}"]
+        with patch("apps.chat.control.requests.request", return_value=reply), self.settings(
+                MUVLK_APP_ID="gharwork-local", MUVLK_APPLICATION_SECRET="synthetic", MUVLK_CONTROL_URL="http://127.0.0.1:5190"):
+            with self.assertRaises(ChatError) as raised:
+                control(*arguments)
+        return raised.exception
+
+    def test_missing_session_stays_not_found(self):
+        self.assertEqual(self.call("/sessions/synthetic").status_code, 404)
+
+    def test_disabled_authority_is_reported_as_unavailable(self):
+        error = self.call("/sessions", "POST", {})
+        self.assertEqual((error.status_code, error.detail.code), (503, "chat_authority_unavailable"))

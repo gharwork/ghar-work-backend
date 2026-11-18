@@ -34,6 +34,7 @@ def control(path, method="GET", payload=None, idempotency_key=None):
                 content.extend(chunk)
                 require(len(content) <= 131072, "chat_authority_response", 502)
             if response.status_code == 404:
+                require(path != "/sessions", "chat_authority_unavailable", 503)
                 raise ChatError("chat_session_missing", 404)
             require(response.ok and response.status_code < 300, "chat_authority_unavailable", 503)
             value = json.loads(content)
