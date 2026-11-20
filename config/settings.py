@@ -252,9 +252,10 @@ SMS_GATEWAY_ACTIVE_WITHIN_HOURS = config("SMS_GATEWAY_ACTIVE_WITHIN_HOURS", defa
 import json
 MUVLK_ENABLED = config("MUVLK_ENABLED", default=False, cast=bool)
 MUVLK_APP_ID = config("MUVLK_APP_ID", default="")
+MUVLK_API_KEY = config("MUVLK_API_KEY", default="")
 MUVLK_APPLICATION_SECRET = config("MUVLK_APPLICATION_SECRET", default="")
-MUVLK_CONTROL_URL = config("MUVLK_CONTROL_URL", default="https://muvlk.onrender.com")
-MUVLK_SIGNALING_URL = config("MUVLK_SIGNALING_URL", default="wss://muvlk.onrender.com/v1")
+MUVLK_CONTROL_URL = config("MUVLK_CONTROL_URL", default=config("MUVLK_CONTROL_ORIGIN", default="https://muvlk.onrender.com"))
+MUVLK_SIGNALING_URL = config("MUVLK_SIGNALING_URL", default=MUVLK_CONTROL_URL.rstrip("/").replace("https://", "wss://", 1).replace("http://", "ws://", 1) + "/v1")
 MUVLK_ALLOWED_ORIGINS = [item.strip() for item in config("MUVLK_ALLOWED_ORIGINS", default="https://gharwork-dev.vercel.app").split(",") if item.strip()]
 MUVLK_ICE_SERVERS = json.loads(config("MUVLK_ICE_SERVERS", default="[]"))
 MUVLK_ICE_POLICY = config("MUVLK_ICE_POLICY", default="all")

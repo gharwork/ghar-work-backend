@@ -14,7 +14,8 @@ from apps.bookings.models import Booking
 from .control import control, require, ChatError
 from .models import Conversation, Enrollment, Session, DeviceAccess, Ciphertext
 
-LIVE = ("IN_PROGRESS", "CANCEL_REQUESTED")
+# Accepted customer/provider conversations stay available for follow-up work.
+LIVE = ("IN_PROGRESS", "CANCEL_REQUESTED", "DONE")
 READABLE = (*LIVE, "DONE", "CANCELLED")
 DEVICE_FIELDS = {"participantId", "deviceId", "origin", "authenticationPublicKey", "encryptionPublicKey"}
 ENVELOPE_FIELDS = {"version", "purpose", "algorithm", "appId", "conversationId", "sessionId", "id", "sender", "recipient", "target", "copy", "createdAt", "liveExpiresAt", "retainUntil", "nonce", "ciphertext"}
@@ -88,6 +89,11 @@ def authorize(user, booking_id, body, request_origin):
         require(not enrolled.revoked and enrolled.device == body, "chat_device_reenrollment_required", 409)
     else:
         enrolled = Enrollment.objects.create(conversation=conversation, user=user, device_id=body["deviceId"], device=body)
+    # Expired history cannot depend on these registries, including unsent local copies.
+    # Cleanup here also permits a conversation to reopen after a long absence.
+    Ciphertext.objects.filter(conversation=conversation, retain_until__lte=now()).delete()
+    cutoff = now() - settings.MUVLK_RETENTION_SECONDS * 1000
+    Session.objects.filter(conversation=conversation, snapshot__expiresAt__lt=cutoff, end_pending=False).delete()
     current = Session.objects.filter(conversation=conversation, ended_at=None).order_by("-snapshot__createdAt").first()
     snapshot = None
     if current:
@@ -183,6 +189,7 @@ def validate_envelope(envelope, enrolled, sessions):
     require(envelope["version"] == 1 and envelope["purpose"] == "muvlk-history-v1" and envelope["algorithm"] == "crypto_box_curve25519xsalsa20poly1305")
     require(envelope["appId"] == settings.MUVLK_APP_ID and envelope["conversationId"] == enrolled.conversation.public_id, "chat_history_scope", 403)
     ident(envelope["id"])
+    ident(envelope["sessionId"], 43)
     session = sessions.get(envelope["sessionId"])
     require(session is not None, "chat_history_session", 403)
     for key in ("sender", "recipient", "target"):
@@ -203,7 +210,7 @@ def validate_envelope(envelope, enrolled, sessions):
     require(session.ended_at is None or created <= session.ended_at, "chat_history_ended", 403)
     require(now() < retain <= created + settings.MUVLK_RETENTION_SECONDS * 1000)
     decode(envelope["nonce"], 24)
-    require(len(envelope["ciphertext"]) <= 65536 and len(decode(envelope["ciphertext"])) >= 16)
+    require(isinstance(envelope["ciphertext"], str) and len(envelope["ciphertext"]) <= 65536 and len(decode(envelope["ciphertext"])) >= 16)
     serialized = json.dumps(envelope, sort_keys=True, separators=(",", ":")).encode()
     require(len(serialized) <= 65536)
     return serialized
@@ -224,7 +231,10 @@ def storage(user, booking_id, action, body, token, request_origin):
     if action == "save":
         envelopes = body["envelopes"]
         require(isinstance(envelopes, list) and 1 <= len(envelopes) <= 2)
-        require(len({e.get("id") for e in envelopes if isinstance(e, dict)}) == 1)
+        for envelope in envelopes:
+            require(isinstance(envelope, dict))
+            ident(envelope.get("id"))
+        require(len({e["id"] for e in envelopes}) == 1)
         sessions = {s.pk: s for s in Session.objects.filter(conversation=conversation)}
         rows.filter(retain_until__lte=now()).delete()
         inserted = False

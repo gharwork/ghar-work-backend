@@ -17,7 +17,7 @@ class ChatView(APIView):
 
     def initial(self, request, *args, **kwargs):
         super().initial(request, *args, **kwargs)
-        require(settings.MUVLK_ENABLED, "chat_not_configured", 503)
+        require(settings.MUVLK_ENABLED and settings.MUVLK_APP_ID and (getattr(settings, "MUVLK_API_KEY", "") or settings.MUVLK_APPLICATION_SECRET), "chat_not_configured", 503)
         require(request.user.role and request.user.role.role_key in ("CUSTOMER", "WORKER"), "chat_forbidden", 403)
         require(len(request.body) <= 147456, "chat_request_size", 413)
 

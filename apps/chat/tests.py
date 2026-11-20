@@ -106,13 +106,45 @@ class ChatTests(TestCase):
         self.assertEqual(self.post("history/list/", {"scope": {**self.scope, "deviceId": "other"}, "query": {}}).status_code, 403)
         self.assertEqual(Ciphertext.objects.count(), 0)
 
-    def test_terminal_booking_disables_send_but_keeps_history(self):
-        with patch("apps.chat.signals.control"):
-            self.booking.status = "DONE"; self.booking.save()
-        self.assertEqual(self.post("authorize/", self.enrolled.device).status_code, 403)
-        self.assertEqual(self.post("history/save/", {"scope": self.scope, "envelopes": [self.envelope()]}).status_code, 403)
+    def test_completed_booking_keeps_follow_up_chat_and_history(self):
+        self.booking.status = "DONE"; self.booking.save()
+        self.assertEqual(self.post("history/save/", {"scope": self.scope, "envelopes": [self.envelope(), self.envelope(True)]}).status_code, 200)
         self.assertEqual(self.post("history/list/", {"scope": self.scope, "query": {}}).status_code, 200)
-        self.assertIsNotNone(Session.objects.get(pk=self.session_id).ended_at)
+        self.assertIsNone(Session.objects.get(pk=self.session_id).ended_at)
+
+    def test_cancelled_booking_disables_send_but_keeps_history(self):
+        with patch("apps.chat.signals.control"):
+            self.booking.status = "CANCELLED"; self.booking.save()
+        self.assertEqual(self.post("authorize/", self.enrolled.device).status_code, 403)
+        self.assertEqual(self.post("history/list/", {"scope": self.scope, "query": {}}).status_code, 200)
+
+    def test_malformed_ciphertext_returns_validation_error_without_rows(self):
+        for field, value in (("id", []), ("sessionId", {}), ("ciphertext", None)):
+            envelope = self.envelope(); envelope[field] = value
+            self.assertEqual(self.post("history/save/", {"scope": self.scope, "envelopes": [envelope]}).status_code, 400)
+        self.assertEqual(Ciphertext.objects.count(), 0)
+
+    def test_failed_second_copy_rolls_back_first_copy(self):
+        recipient, sender = self.envelope(), self.envelope(True)
+        sender["ciphertext"] = None
+        self.assertEqual(self.post("history/save/", {"scope": self.scope, "envelopes": [recipient, sender]}).status_code, 400)
+        self.assertEqual(Ciphertext.objects.count(), 0)
+
+    def test_conversation_reopens_after_a_year_with_same_approved_devices(self):
+        self.booking.status = "DONE"; self.booking.save()
+        future = now() + 366 * 86400000
+        new_id = b64(secrets.token_bytes(32))
+        snapshot = {"appId": "gharwork-local", "sessionId": new_id, "devices": self.devices, "createdAt": future, "expiresAt": future + 86400000, "state": "active"}
+        def authority(path, method="GET", payload=None, **kwargs):
+            return {} if path.endswith("/participants") else snapshot
+        with patch("apps.chat.services.now", return_value=future), patch("apps.chat.services.control", side_effect=authority) as remote:
+            response = self.post("authorize/", self.enrolled.device)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["data"]["session"]["sessionId"], new_id)
+        self.assertEqual(Conversation.objects.count(), 1)
+        self.assertEqual(Enrollment.objects.count(), 2)
+        self.assertEqual(Session.objects.count(), 1)
+        self.assertTrue(any(call.args[:2] == ("/sessions", "POST") for call in remote.call_args_list))
 
     def test_revoked_and_expired_history_tokens(self):
         self.enrolled.revoked = True; self.enrolled.save()
@@ -137,10 +169,29 @@ class ChatTests(TestCase):
 
 
 class ControlTests(TestCase):
+    def test_sdk_api_key_is_used_only_in_backend_authorization_header(self):
+        reply = MagicMock(status_code=200, ok=True)
+        reply.__enter__.return_value = reply
+        reply.iter_content.return_value = [b'{"success":true,"data":{"ready":true}}']
+        with patch("apps.chat.control.requests.request", return_value=reply) as request, self.settings(
+                MUVLK_APP_ID="gharwork-local", MUVLK_API_KEY="muvlk_sk_" + "a" * 64, MUVLK_APPLICATION_SECRET="", MUVLK_CONTROL_URL="http://127.0.0.1:5190"):
+            self.assertEqual(control("/sessions/synthetic"), {"ready": True})
+        self.assertEqual(request.call_args.kwargs["headers"]["Authorization"], "Bearer muvlk_sk_" + "a" * 64)
+
+    def test_malformed_authority_response_is_rejected(self):
+        reply = MagicMock(status_code=200, ok=True)
+        reply.__enter__.return_value = reply
+        reply.iter_content.return_value = [b"[]"]
+        with patch("apps.chat.control.requests.request", return_value=reply), self.settings(
+                MUVLK_APP_ID="gharwork-local", MUVLK_APPLICATION_SECRET="synthetic", MUVLK_CONTROL_URL="http://127.0.0.1:5190"):
+            with self.assertRaises(ChatError) as raised:
+                control("/sessions/synthetic")
+        self.assertEqual(raised.exception.status_code, 502)
+
     def call(self, *arguments):
         reply = MagicMock(status_code=404, ok=False)
         reply.__enter__.return_value = reply
-        reply.iter_content.return_value = [b"{}"]
+        reply.iter_content.return_value = [b'{"success":false,"error":{"code":"not_found","message":"Session not found."}}']
         with patch("apps.chat.control.requests.request", return_value=reply), self.settings(
                 MUVLK_APP_ID="gharwork-local", MUVLK_APPLICATION_SECRET="synthetic", MUVLK_CONTROL_URL="http://127.0.0.1:5190"):
             with self.assertRaises(ChatError) as raised:
@@ -153,3 +204,48 @@ class ControlTests(TestCase):
     def test_disabled_authority_is_reported_as_unavailable(self):
         error = self.call("/sessions", "POST", {})
         self.assertEqual((error.status_code, error.detail.code), (503, "chat_authority_unavailable"))
+
+
+    def test_hosted_configuration_errors_use_safe_local_codes(self):
+        for status, code in ((401, "chat_authority_credentials"), (403, "chat_authority_permissions"), (426, "chat_authority_configuration")):
+            with self.subTest(status=status):
+                reply = MagicMock(status_code=status, ok=False)
+                reply.__enter__.return_value = reply
+                reply.iter_content.return_value = [b'{"success":false,"error":{"message":"private provider details"}}']
+                with patch("apps.chat.control.requests.request", return_value=reply), self.settings(
+                        MUVLK_APP_ID="gharwork-local", MUVLK_API_KEY="", MUVLK_APPLICATION_SECRET="synthetic", MUVLK_CONTROL_URL="https://muvlk.onrender.com"):
+                    with self.assertRaises(ChatError) as raised:
+                        control("/sessions", "POST", {})
+                self.assertEqual((raised.exception.status_code, raised.exception.detail.code), (503, code))
+                self.assertNotIn("private", str(raised.exception.detail))
+
+    def test_management_check_reports_provider_configuration(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        with patch("apps.chat.management.commands.chat_check_muvlk.control", side_effect=ChatError("chat_authority_configuration", 503)):
+            with self.assertRaisesMessage(CommandError, "chat_authority_configuration"):
+                call_command("chat_check_muvlk")
+
+    def test_management_exercise_cleans_up_after_failed_enrollment(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        from io import StringIO
+        session_id = b64(secrets.token_bytes(32))
+        replies = [{"sessionId": session_id, "appId": "gharwork-local"}, {}, ChatError("chat_authority_permissions", 503), {}]
+        with patch("apps.chat.management.commands.chat_check_muvlk.control", side_effect=replies) as remote:
+            with self.assertRaisesMessage(CommandError, "chat_authority_permissions"):
+                call_command("chat_check_muvlk", exercise=True, origin="http://127.0.0.1:5188", stdout=StringIO())
+        self.assertEqual(remote.call_args.args, ("/sessions/" + session_id, "DELETE"))
+
+
+    def test_disabled_or_wrong_authority_cannot_verify_credentials(self):
+        for body in (b'{}', b'{"success":false,"error":{"code":"not_found","message":"Integration is disabled."}}'):
+            with self.subTest(body=body):
+                reply = MagicMock(status_code=404, ok=False)
+                reply.__enter__.return_value = reply
+                reply.iter_content.return_value = [body]
+                with patch("apps.chat.control.requests.request", return_value=reply), self.settings(
+                        MUVLK_APP_ID="gharwork-local", MUVLK_API_KEY="", MUVLK_APPLICATION_SECRET="synthetic", MUVLK_CONTROL_URL="http://127.0.0.1:5190"):
+                    with self.assertRaises(ChatError) as raised:
+                        control("/sessions/synthetic")
+                self.assertEqual((raised.exception.status_code, raised.exception.detail.code), (503, "chat_authority_unavailable"))
