@@ -251,6 +251,8 @@ SMS_GATEWAY_ACTIVE_WITHIN_HOURS = config("SMS_GATEWAY_ACTIVE_WITHIN_HOURS", defa
 # Muvlk's developer application secret never enters a browser response.
 MUVLK_ENABLED=True
 MUVLK_APP_ID="gharwork"
+MUVLK_APP_ID=""
+MUVLK_API_KEY=""
 MUVLK_APPLICATION_SECRET="gw_7614b60709ef921d93d4fec61a3e2d4a5b10ed9beb10972a9e926b14a0bf85ac"
 MUVLK_CONTROL_URL="https://muvlk.onrender.com"
 MUVLK_SIGNALING_URL="wss://muvlk.onrender.com/v1"
