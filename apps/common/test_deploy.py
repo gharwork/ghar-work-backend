@@ -2,7 +2,7 @@ import os
 from io import StringIO
 from unittest.mock import patch
 
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 from django.test import SimpleTestCase, TransactionTestCase, override_settings
@@ -10,22 +10,28 @@ from rest_framework.test import APIClient
 
 
 class DeploymentScopeTests(SimpleTestCase):
-    def test_only_develop_with_development_settings_can_apply_migrations(self):
-        for environment, branch, applies in (
-            ("development", "develop", True),
-            ("production", "develop", False),
-            ("production", "main", False),
-            ("development", "feature/example", False),
-            ("development", "", False),
+    def test_only_matched_release_environments_can_apply_migrations(self):
+        for environment, branch, target, applies in (
+            ("development", "develop", "preview", True),
+            ("production", "main", "preview", False),
+            ("production", "main", "production", True),
+            ("development", "feature/example", "preview", False),
+            ("development", "", "", False),
         ):
             with self.subTest(environment=environment, branch=branch):
-                with override_settings(ENVIRONMENT=environment), patch.dict(os.environ, {"VERCEL_GIT_COMMIT_REF": branch}):
+                with override_settings(ENVIRONMENT=environment), patch.dict(os.environ, {"VERCEL_GIT_COMMIT_REF": branch, "VERCEL_ENV": target}):
                     with patch("apps.common.management.commands.prepare_deploy.call_command") as migrate:
                         call_command("prepare_deploy", stdout=StringIO(), verbosity=0)
                 self.assertEqual(migrate.call_count, 2 if applies else 1)
                 self.assertTrue(migrate.call_args.kwargs["check_unapplied"])
                 if applies:
                     self.assertNotIn("check_unapplied", migrate.call_args_list[0].kwargs)
+
+    def test_mismatched_branch_cannot_ship_the_wrong_database(self):
+        for branch, environment in (("main", "development"), ("develop", "production")):
+            with override_settings(ENVIRONMENT=environment), patch.dict(os.environ, {"VERCEL_GIT_COMMIT_REF": branch}):
+                with self.assertRaises(CommandError):
+                    call_command("prepare_deploy", stdout=StringIO(), verbosity=0)
 
     @override_settings(ENVIRONMENT="development")
     @patch.dict(os.environ, {"VERCEL_GIT_COMMIT_REF": "develop"})
@@ -82,7 +88,7 @@ class AuthSchemaDeploymentTests(TransactionTestCase):
                     self.assertEqual(login.status_code, 200)
                     result = login.data["data"]
                     self.assertEqual(result["user"][f"{role.lower()}_profile_id"], profiles[role])
-                    self.assertEqual(result["user"]["onboarding_step"], "ready")
+                    self.assertEqual(result["user"]["onboarding_step"], "complete_profile")
                     client.credentials(HTTP_AUTHORIZATION="Bearer " + result["tokens"]["access"])
                     self.assertEqual(client.get("/api/v1/auth/me/").status_code, 200)
                     profile = client.get(f"/api/v1/profiles/{role.lower()}s/{profiles[role]}/")
@@ -90,6 +96,10 @@ class AuthSchemaDeploymentTests(TransactionTestCase):
                     self.assertEqual(profile.data["data"]["first_name"], "Synthetic")
                     self.assertEqual(profile.data["data"]["address_line"], "")
                     self.assertEqual(profile.data["data"]["city"], "")
+                    updated = client.patch(f"/api/v1/profiles/{role.lower()}s/{profiles[role]}/",
+                                           {"latitude": 31, "longitude": 74}, format="json")
+                    self.assertEqual(updated.status_code, 200)
+                    self.assertEqual(client.get("/api/v1/auth/me/").data["data"]["onboarding_step"], "ready")
 
                 client.credentials()
                 for token, expected_status in (("new-user", 200), ("fresh-user", 201)):

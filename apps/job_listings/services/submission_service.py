@@ -24,6 +24,9 @@ class JobSubmissionService:
         except WorkerProfile.DoesNotExist:
             raise ForbiddenDomainError("Only users with a Worker Profile can submit proposals.")
 
+        if not worker_profile.is_verified_worker:
+            raise ForbiddenDomainError("Admin approval is required to submit a proposal.")
+
         try:
             listing = JobListing.objects.select_for_update().get(id=listing_id)
         except JobListing.DoesNotExist:
@@ -35,7 +38,7 @@ class JobSubmissionService:
             )
 
         # Worker must offer this category
-        if not worker_profile.categories.filter(id=listing.service_category_id).exists():
+        if not worker_profile.categories.filter(id=listing.service_category_id, is_active=True).exists():
             raise ForbiddenDomainError(
                 "You do not offer services in the category required for this job listing."
             )

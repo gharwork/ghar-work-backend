@@ -31,10 +31,11 @@ class WorkerServiceSerializer(serializers.ModelSerializer):
             "description",
             "years_experience",
             "is_active",
+            "review_status",
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "created_at", "updated_at"]
+        read_only_fields = ["id", "review_status", "created_at", "updated_at"]
 
     def validate_category(self, value):
         if self.instance is not None and self.instance.category_id != value.id:

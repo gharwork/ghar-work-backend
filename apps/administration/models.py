@@ -11,6 +11,7 @@ class AuditAction(models.TextChoices):
     PROFILE_DELETED = "PROFILE_DELETED", "Profile deleted"
     CATEGORY_CREATED = "CATEGORY_CREATED", "Category created"
     CATEGORY_UPDATED = "CATEGORY_UPDATED", "Category updated"
+    LISTING_REVIEWED = "LISTING_REVIEWED", "Listing reviewed"
     JOB_CANCELLED = "JOB_CANCELLED", "Job listing cancelled"
     CANCEL_REQUEST_APPROVED = "CANCEL_REQUEST_APPROVED", "Cancel request approved"
     CANCEL_REQUEST_REJECTED = "CANCEL_REQUEST_REJECTED", "Cancel request rejected"
@@ -21,6 +22,7 @@ class AuditTarget(models.TextChoices):
     WORKER_PROFILE = "WORKER_PROFILE", "Worker profile"
     CUSTOMER_PROFILE = "CUSTOMER_PROFILE", "Customer profile"
     CATEGORY = "CATEGORY", "Service category"
+    WORKER_SERVICE = "WORKER_SERVICE", "Worker service"
     JOB_LISTING = "JOB_LISTING", "Job listing"
     BOOKING = "BOOKING", "Booking"
 

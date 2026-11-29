@@ -11,7 +11,7 @@ Conversation identity survives session rotation; history retention is 30 days.
 Use .env.chat.example for backend server settings. The supplied credential is
 configured locally in this repository's ignored .env. A Git push does not copy
 that file into Vercel. Configure MUVLK_ENABLED, MUVLK_APP_ID and MUVLK_API_KEY in
-the intended GharWork backend deployment environment. Keep
+the GharWork backend projects or environment scopes serving develop and main. Register https://gharwork-dev.vercel.app and https://gharwork.vercel.app in the provider application. Set ENVIRONMENT=development for develop and ENVIRONMENT=production for main. Keep
 MUVLK_APPLICATION_SECRET empty with the supplied SDK API key. Credentials must
 never be placed in frontend VITE_ variables or returned by chat bootstrap.
 
@@ -52,8 +52,7 @@ and TLS proxy configuration; provider bodies and secrets are not returned.
 
 ## Release
 
-Apply chat migrations through prepare_deploy on develop or the normal release
-process. Schedule daily python manage.py chat_maintenance. Do not deploy synthetic
+Vercel runs prepare_deploy on develop and on the production deployment of main. Schedule daily python manage.py chat_maintenance. Do not deploy synthetic
 test settings. Register tested STUN/TURN for cross-network calls. Files/calls need
 both participants in the same conversation; files are live-only up to 8 MiB.
 Keep the original encrypted device vault and passphrase; automatic recovery onto

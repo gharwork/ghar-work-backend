@@ -6,6 +6,7 @@ def conversation_routes(prefix):
     return [
         path(f"{prefix}/authorize/", views.Authorize.as_view()),
         path(f"{prefix}/sessions/<str:session_id>/", views.Registry.as_view()),
+        path(f"{prefix}/sessions/<str:session_id>/peer/", views.Peer.as_view()),
         path(f"{prefix}/history/challenge/", views.Challenge.as_view()),
         path(f"{prefix}/history/authorize/", views.HistoryAuthorize.as_view()),
         path(f"{prefix}/history/<str:action>/", views.History.as_view()),
@@ -13,6 +14,7 @@ def conversation_routes(prefix):
 
 
 urlpatterns = [
+    path("device/", views.Device.as_view()),
     path("bootstrap/", views.Bootstrap.as_view()),
     path("threads/", views.ThreadStart.as_view()),
     path("threads/<int:thread_id>/block/", views.ThreadBlock.as_view()),

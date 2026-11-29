@@ -48,6 +48,7 @@ def worker(name="Bilal", city="Lahore", location=LAHORE, verified=True, **profil
 
 
 def offer(worker_user, service_category, price=1500, **fields):
+    fields.setdefault("review_status", WorkerService.Review.APPROVED)
     service = WorkerService.objects.create(
         worker_profile=worker_user.worker_profile, category=service_category, price=price, **fields
     )

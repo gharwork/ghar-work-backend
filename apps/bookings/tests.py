@@ -52,7 +52,7 @@ class BookingStateMachineAndTransitionsTests(TestCase):
         self.worker_user = User.objects.create_user(phone="+923002222222", first_name="Usman", last_name="Worker", role=self.worker_role)
         self.worker_profile = WorkerProfile.objects.create(
             user=self.worker_user,
-            first_name="Usman",
+            is_verified_worker=True, first_name="Usman",
             last_name="Worker",
             cnic_number="35201-2222222-1",
             formatted_address="Model Town, Lahore",

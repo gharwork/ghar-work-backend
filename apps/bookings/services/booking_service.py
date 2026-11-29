@@ -73,6 +73,11 @@ class BookingService:
         if active_booking_exists:
             raise ConflictDomainError("An active booking already exists for this job listing.")
 
+        if not WorkerProfile.objects.filter(pk=submission.worker_profile_id, is_verified_worker=True,
+                                            user__is_active=True, categories=listing.service_category,
+                                            categories__is_active=True).exists():
+            raise ConflictDomainError("The worker is no longer eligible for this job.")
+
         # Update submission to ACCEPTED
         submission.status = JobSubmissionStatus.ACCEPTED
         submission.save(update_fields=["status"])

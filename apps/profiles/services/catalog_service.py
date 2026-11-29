@@ -44,6 +44,8 @@ class WorkerCatalogService:
     @transaction.atomic
     def create_service(self, data):
         profile = self._profile(lock=True)
+        if not profile.is_verified_worker:
+            raise ForbiddenDomainError("Admin approval is required before posting services.")
         if profile.services.count() >= MAX_SERVICES_PER_WORKER:
             raise ValidationDomainError(
                 f"You can offer at most {MAX_SERVICES_PER_WORKER} services."
@@ -62,9 +64,14 @@ class WorkerCatalogService:
     def update_service(self, service_id, data):
         profile = self._profile(lock=True)
         service = self._service(profile, service_id)
-        changed = [field for field in EDITABLE_FIELDS if field in data]
+        if not profile.is_verified_worker and data != {"is_active": False}:
+            raise ForbiddenDomainError("Admin approval is required before editing or publishing services.")
+        changed = [field for field in EDITABLE_FIELDS if field in data and getattr(service, field) != data[field]]
         for field in changed:
             setattr(service, field, data[field])
+        if any(field != "is_active" for field in changed):
+            service.review_status = WorkerService.Review.PENDING
+            changed.append("review_status")
         if changed:
             service.save(update_fields=[*changed, "updated_at"])
             sync_profile_summary(profile)
@@ -87,7 +94,7 @@ def sync_profile_summary(profile):
 
 
 def seed_services_from_profile(profile):
-    if profile.starting_price is None:
+    if not profile.is_verified_worker or profile.starting_price is None:
         return
     offered = set(profile.services.values_list("category_id", flat=True))
     missing = [

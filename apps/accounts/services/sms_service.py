@@ -25,12 +25,11 @@ class SMSService:
 
     def send_sms(self, phone, message):
         if settings.SMS_DEV_MODE:
-            logger.warning("[DEV] SMS -> %s: %s", phone, message)
-            print(f"[DEV] SMS -> {phone}: {message}")
+            logger.info("Local test SMS delivery enabled.")
             return
 
-        if not settings.SMS_GATEWAY_URL:
-            logger.error("SMS gateway is not configured (SMS_GATEWAY_URL is empty).")
+        if not all((settings.SMS_GATEWAY_URL, settings.SMS_GATEWAY_USERNAME, settings.SMS_GATEWAY_PASSWORD)):
+            logger.error("SMS gateway is not configured (URL or credentials missing).")
             raise SMSGatewayError("SMS gateway is not configured.")
 
         body = {"textMessage": {"text": message}, "phoneNumbers": [phone]}
@@ -53,12 +52,13 @@ class SMSService:
                 params=params,
                 auth=(settings.SMS_GATEWAY_USERNAME, settings.SMS_GATEWAY_PASSWORD),
                 timeout=self.TIMEOUT_SECONDS,
+                allow_redirects=False,
             )
         except requests.RequestException as exc:
             logger.error("Could not reach the SMS gateway: %s", exc)
             raise SMSGatewayError("Could not reach the SMS gateway.") from exc
 
-        if response.status_code >= 400:
+        if not 200 <= response.status_code < 300:
             # Don't log the message body: it contains the OTP.
-            logger.error("SMS gateway rejected the request (%s): %s", response.status_code, response.text[:200])
+            logger.error("SMS gateway rejected the request (%s).", response.status_code)
             raise SMSGatewayError(f"Gateway returned {response.status_code}.")

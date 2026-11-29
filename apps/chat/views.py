@@ -31,6 +31,20 @@ class ChatView(APIView):
         return services.booking_ref(self.kwargs["booking_id"])
 
 
+class Device(ChatView):
+    def get(self, request):
+        account = services.participant(request.user.pk)
+        return self.result({"appId": settings.MUVLK_APP_ID, "accountId": account, "participantId": account, "registerDevice": True})
+
+    def post(self, request):
+        return self.result(services.register_inbox_device(request.user, request.data, request.headers.get("Origin")))
+
+
+class Peer(ChatView):
+    def post(self, request, session_id, **kwargs):
+        return self.result(services.refresh_peer(request.user, self.ref(), session_id, request.headers.get("Origin")))
+
+
 class Bootstrap(ChatView):
     def get(self, request):
         after = request.query_params.get("after", "0")
@@ -39,7 +53,7 @@ class Bootstrap(ChatView):
         return self.result({"appId": settings.MUVLK_APP_ID, "accountId": services.participant(request.user.pk),
                             "participantId": services.participant(request.user.pk), "signalingUrl": settings.MUVLK_SIGNALING_URL,
                             "iceServers": settings.MUVLK_ICE_SERVERS, "iceTransportPolicy": settings.MUVLK_ICE_POLICY,
-                            "conversations": records, "next": following})
+                            "conversations": records, "next": following, "registerDevice": True})
 
 
 class Authorize(ChatView):

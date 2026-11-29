@@ -8,6 +8,8 @@ class RoleEnum(models.TextChoices):
 
 
 class JobListingStatus(models.TextChoices):
+    PENDING_REVIEW = "PENDING_REVIEW", "Pending review"
+    DECLINED = "DECLINED", "Declined"
     OPEN = "OPEN", "Open"
     ASSIGNED = "ASSIGNED", "Assigned"
     CLOSED = "CLOSED", "Closed"

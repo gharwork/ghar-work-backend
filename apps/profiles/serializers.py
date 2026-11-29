@@ -12,11 +12,11 @@ def validate_profile_names(serializer_instance, attrs):
 
     first_name = attrs.get("first_name")
     if first_name is None:
-        first_name = getattr(user, "first_name", None) or (instance.first_name if instance else None)
+        first_name = instance.first_name if instance else getattr(user, "first_name", None)
 
     last_name = attrs.get("last_name")
     if last_name is None:
-        last_name = getattr(user, "last_name", None) or (instance.last_name if instance else None)
+        last_name = instance.last_name if instance else getattr(user, "last_name", None)
 
     errors = {}
     if not first_name or not str(first_name).strip():
@@ -32,7 +32,21 @@ def validate_profile_names(serializer_instance, attrs):
     return attrs
 
 
-class CustomerProfileSerializer(serializers.ModelSerializer):
+class LocatedProfileSerializer(serializers.ModelSerializer):
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if self.instance is None or "first_name" in attrs or "last_name" in attrs:
+            attrs = validate_profile_names(self, attrs)
+        if self.instance is not None and set(attrs) == {"is_verified_worker"}:
+            return attrs
+        for field, limit in (("latitude", 90), ("longitude", 180)):
+            value = attrs.get(field, getattr(self.instance, field, None))
+            if value is None or not -limit <= value <= limit:
+                raise serializers.ValidationError({field: "Choose a valid map location for this profile."})
+        return attrs
+
+
+class CustomerProfileSerializer(LocatedProfileSerializer):
     first_name = serializers.CharField(required=False, max_length=150)
     last_name = serializers.CharField(required=False, max_length=150)
 
@@ -65,19 +79,13 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
 
-    def validate(self, attrs):
-        attrs = super().validate(attrs)
-        if self.instance is None or "first_name" in attrs or "last_name" in attrs:
-            attrs = validate_profile_names(self, attrs)
-        return attrs
 
-
-class WorkerProfileSerializer(serializers.ModelSerializer):
+class WorkerProfileSerializer(LocatedProfileSerializer):
     first_name = serializers.CharField(required=False, max_length=150)
     last_name = serializers.CharField(required=False, max_length=150)
     categories = serializers.PrimaryKeyRelatedField(
         many=True,
-        queryset=ServiceCategory.objects.all(),
+        queryset=ServiceCategory.objects.filter(is_active=True),
         required=False,
     )
     is_verified_worker = serializers.BooleanField(required=False)
@@ -104,6 +112,7 @@ class WorkerProfileSerializer(serializers.ModelSerializer):
             "years_experience",
             "starting_price",
             "is_verified_worker",
+            "verification_declined",
             "show_phone",
             "address_line",
             "city",
@@ -118,6 +127,7 @@ class WorkerProfileSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = [
+            "verification_declined",
             "id",
             "user",
             "jobs_completed",
@@ -130,8 +140,6 @@ class WorkerProfileSerializer(serializers.ModelSerializer):
         attrs = super().validate(attrs)
         if "is_verified_worker" not in self.initial_data:
             attrs.pop("is_verified_worker", None)
-        if self.instance is None or "first_name" in attrs or "last_name" in attrs:
-            attrs = validate_profile_names(self, attrs)
         return attrs
 
     def to_representation(self, instance):
@@ -156,10 +164,7 @@ class PublicWorkerProfileSerializer(serializers.ModelSerializer):
             "years_experience",
             "starting_price",
             "is_verified_worker",
-            "formatted_address",
-            "latitude",
-            "longitude",
-            "place_id",
+            "city",
             "distance_km",
             "jobs_completed",
             "jobs_cancelled",

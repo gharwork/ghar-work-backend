@@ -53,7 +53,8 @@ class UserSerializer(serializers.ModelSerializer):
         if role == "ADMIN":
             return "ready"
         relation = "worker_profile" if role == "WORKER" else "customer_profile"
-        return "ready" if getattr(user, relation, None) is not None else "complete_profile"
+        profile = getattr(user, relation, None)
+        return "ready" if profile and profile.latitude is not None and profile.longitude is not None else "complete_profile"
 
     class Meta:
         model = User

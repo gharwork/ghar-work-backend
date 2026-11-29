@@ -54,18 +54,18 @@ def start(user, body):
     require(isinstance(body, dict))
     if role_of(user) == "CUSTOMER":
         require(set(body) <= {"worker_profile_id", "service_id"} and "worker_profile_id" in body)
-        profile = WorkerProfile.objects.select_related("user").filter(pk=positive_id(body["worker_profile_id"]), user__is_active=True).first()
+        profile = WorkerProfile.objects.select_related("user").filter(pk=positive_id(body["worker_profile_id"]), user__is_active=True, is_verified_worker=True).first()
         require(profile is not None, "chat_not_found", 404)
         service = None
         if body.get("service_id") is not None:
-            service = WorkerService.objects.filter(pk=positive_id(body["service_id"]), worker_profile=profile, is_active=True).first()
+            service = WorkerService.objects.filter(pk=positive_id(body["service_id"]), worker_profile=profile, is_active=True, category__is_active=True, review_status=WorkerService.Review.APPROVED).first()
             require(service is not None, "chat_not_found", 404)
         return open_thread(user, profile.user, user, worker_service=service, job_listing=None)
     require(set(body) == {"job_listing_id"})
     profile = WorkerProfile.objects.filter(user=user).first()
     require(profile is not None, "chat_profile_required", 403)
     require(profile.is_verified_worker, "chat_verification_required", 403)
-    listing = JobMarketService.open_listings().filter(pk=positive_id(body["job_listing_id"])).first()
+    listing = JobMarketService.open_listings().filter(pk=positive_id(body["job_listing_id"]), service_category__in=profile.categories.all()).first()
     require(listing is not None, "chat_job_closed", 404)
     return open_thread(listing.customer_profile.user, user, user, job_listing=listing, worker_service=None)
 

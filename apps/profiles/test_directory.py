@@ -63,11 +63,15 @@ class WorkerCatalogTests(TestCase):
         response = self.client.post(
             "/api/v1/profiles/workers/",
             {"cnic_number": "35202-9999999-9", "starting_price": "1800", "years_experience": 4,
-             "categories": [self.plumbing.pk]},
+             "latitude": 31, "longitude": 74, "categories": [self.plumbing.pk]},
             format="json",
         )
         self.assertEqual(response.status_code, 201)
+        self.assertFalse(WorkerService.objects.filter(worker_profile__user=newcomer).exists())
+        from apps.profiles.services.worker_service import WorkerProfileService
+        WorkerProfileService.admin_update_worker_verification_by_id(newcomer.worker_profile.pk, True)
         service = WorkerService.objects.get(worker_profile__user=newcomer)
+        self.assertEqual(service.review_status, WorkerService.Review.PENDING)
         self.assertEqual((service.category, service.price, service.years_experience), (self.plumbing, 1800, 4))
 
 
@@ -76,7 +80,7 @@ class DirectoryTests(TestCase):
         self.plumbing = testing.category("Plumbing")
         self.cleaning = testing.category("Cleaning")
         self.near = testing.worker("Near")
-        self.far = testing.worker("Far", city="Karachi", location=testing.KARACHI, verified=False)
+        self.far = testing.worker("Far", city="Karachi", location=testing.KARACHI)
         testing.offer(self.near, self.plumbing, price=2000, years_experience=2)
         testing.offer(self.far, self.plumbing, price=1000, years_experience=9)
         testing.offer(self.near, self.cleaning, price=700)
@@ -94,12 +98,12 @@ class DirectoryTests(TestCase):
         self.assertEqual(self.client.get(WORKERS).status_code, 401)
 
     def test_category_city_price_and_verified_filters(self):
-        self.assertEqual(self.names(category="plumbing"), ["Near", "Far"])
+        self.assertEqual(self.names(category="plumbing"), ["Far", "Near"])
         self.assertEqual(self.names(category=self.cleaning.pk), ["Near"])
         self.assertEqual(self.names(category="PLUMBING", city="karachi"), ["Far"])
         self.assertEqual(self.names(category="PLUMBING", max_price=1500), ["Far"])
         self.assertEqual(self.names(category="PLUMBING", min_price=1500), ["Near"])
-        self.assertEqual(self.names(category="PLUMBING", verified="true"), ["Near"])
+        self.assertEqual(self.names(category="PLUMBING", verified="true"), ["Far", "Near"])
 
     def test_distance_filter_and_sorting(self):
         here = {"latitude": testing.LAHORE[0], "longitude": testing.LAHORE[1], "category": "PLUMBING"}

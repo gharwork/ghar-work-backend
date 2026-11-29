@@ -50,14 +50,14 @@ class JobMarketService:
         fresh_since = timezone.now() - timedelta(days=JOB_LISTING_TTL_DAYS)
         return JobListing.objects.select_related("customer_profile", "service_category").filter(
             status=JobListingStatus.OPEN,
-            is_direct=False,
+            is_direct=False, service_category__is_active=True,
             updated_at__gt=fresh_since,
             customer_profile__user__is_active=True,
         )
 
     @classmethod
     def _filtered(cls, worker, params):
-        queryset = cls.open_listings()
+        queryset = cls.open_listings().filter(service_category__in=worker.categories.all())
         if params.get("category"):
             queryset = queryset.filter(category_filter(params["category"], "service_category"))
         if str(params.get("mine", "")).lower() == "true":
@@ -105,7 +105,7 @@ class JobMarketService:
     @classmethod
     def detail(cls, worker_user, listing_id):
         worker = cls._worker(worker_user)
-        listing = cls.open_listings().filter(pk=listing_id).first()
+        listing = cls.open_listings().filter(pk=listing_id, service_category__in=worker.categories.all()).first()
         if listing is None:
             raise NotFoundDomainError("This job is no longer open.")
         distance = haversine_distance(
@@ -127,7 +127,7 @@ class JobMarketService:
                 raise ValidationDomainError("since must be an ISO date and time.")
             if timezone.is_naive(moment):
                 moment = timezone.make_aware(moment)
-            queryset = queryset.filter(created_at__gt=moment)
+            queryset = queryset.filter(updated_at__gt=moment)
         return queryset.count()
 
     @staticmethod

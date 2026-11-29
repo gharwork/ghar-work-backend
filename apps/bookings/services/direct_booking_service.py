@@ -8,7 +8,7 @@ from apps.common.exceptions import (
     ValidationDomainError,
 )
 from apps.job_listings.models import JobListing
-from apps.profiles.models import CustomerProfile, WorkerProfile
+from apps.profiles.models import CustomerProfile, WorkerProfile, WorkerService
 
 ACTIVE_STATUSES = (
     BookingStatus.PENDING_CONFIRMATION,
@@ -25,7 +25,7 @@ class DirectBookingService:
         customer = CustomerProfile.objects.select_for_update().filter(user=customer_user).first()
         if customer is None:
             raise ForbiddenDomainError("Complete your profile before hiring a worker.")
-        worker = WorkerProfile.objects.filter(user=worker_user, user__is_active=True).first()
+        worker = WorkerProfile.objects.select_for_update().filter(user=worker_user, user__is_active=True, is_verified_worker=True).first()
         if worker is None:
             raise ValidationDomainError("This worker is no longer available.")
         if Booking.objects.filter(
@@ -33,6 +33,13 @@ class DirectBookingService:
         ).exists():
             raise ConflictDomainError("You already have an active hire with this worker.")
 
+        if category is None or not category.is_active:
+            raise ValidationDomainError("Choose an active category.")
+        if listing is None and not worker.services.filter(category=category, is_active=True,
+                                                         review_status=WorkerService.Review.APPROVED).exists():
+            raise ConflictDomainError("This service is no longer published.")
+        if listing and (listing.service_category_id != category.pk or not worker.categories.filter(pk=category.pk).exists()):
+            raise ConflictDomainError("The job category is no longer available for this worker.")
         listing = cls._claim_listing(customer, listing) or cls._direct_listing(
             customer, worker, category, title
         )
@@ -66,7 +73,7 @@ class DirectBookingService:
             .first()
         )
         if claimed is None:
-            return None
+            raise ConflictDomainError("This job is no longer open.")
         claimed.status = JobListingStatus.ASSIGNED
         claimed.save(update_fields=["status", "updated_at"])
         return claimed

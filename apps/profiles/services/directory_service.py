@@ -26,6 +26,8 @@ class DirectoryService:
     def categories():
         visible = Q(
             worker_services__is_active=True,
+            worker_services__review_status=WorkerService.Review.APPROVED,
+            worker_services__worker_profile__is_verified_worker=True,
             worker_services__worker_profile__user__is_active=True,
         )
         return ServiceCategory.objects.filter(is_active=True).annotate(
@@ -39,7 +41,8 @@ class DirectoryService:
             raise ValidationDomainError(f"sort must be one of: {', '.join(SORTS)}.")
         queryset = WorkerService.objects.select_related("category", "worker_profile").filter(
             is_active=True,
-            category__is_active=True,
+            category__is_active=True, review_status=WorkerService.Review.APPROVED,
+            worker_profile__is_verified_worker=True,
             worker_profile__user__is_active=True,
         )
         if params.get("category"):
@@ -82,14 +85,14 @@ class DirectoryService:
     def public_profile(profile_id):
         profile = (
             WorkerProfile.objects.select_related("user")
-            .filter(pk=profile_id, user__is_active=True)
+            .filter(pk=profile_id, user__is_active=True, is_verified_worker=True)
             .first()
         )
         if profile is None:
             raise NotFoundDomainError("Worker profile not found.")
         profile.active_services = list(
             profile.services.select_related("category").filter(
-                is_active=True, category__is_active=True
+                is_active=True, category__is_active=True, review_status=WorkerService.Review.APPROVED
             )
         )
         return profile

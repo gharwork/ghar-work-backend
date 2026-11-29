@@ -1,8 +1,10 @@
 # config/settings.py
 
+import json
 from pathlib import Path
 from datetime import timedelta
 from decouple import config
+from corsheaders.defaults import default_headers
 
 # BASE
 
@@ -13,7 +15,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 ENVIRONMENT = config(
     "ENVIRONMENT",
-    default="development",
+    default="production" if config("VERCEL_GIT_COMMIT_REF", default="") == "main" else "development",
 ).lower()
 
 
@@ -244,31 +246,30 @@ GOOGLE_CLIENT_ID = config(
 )
 
 # SMS GATEWAY ("SMS Gateway for Android", Cloud mode: sms-gate.app)
-SMS_DEV_MODE = config("SMS_DEV_MODE", default=(ENVIRONMENT == "development"), cast=bool)
-SMS_GATEWAY_URL = config("SMS_GATEWAY_URL", default="").rstrip("/")
-SMS_GATEWAY_USERNAME = config("SMS_GATEWAY_USERNAME", default="")
-SMS_GATEWAY_SIM_NUMBER = config("SMS_GATEWAY_SIM_NUMBER", default="2")
-SMS_GATEWAY_PASSWORD = config("SMS_GATEWAY_PASSWORD", default="")
+SMS_DEV_MODE = (ENVIRONMENT == "development" and not config("VERCEL", default=False, cast=bool)
+                and config("SMS_DEV_MODE", default=False, cast=bool))
+SMS_GATEWAY_URL = config("SMS_GATEWAY_URL", default=config("GATEWAY_URL", default="")).rstrip("/")
+SMS_GATEWAY_USERNAME = config("SMS_GATEWAY_USERNAME", default=config("GATEWAY_USERNAME", default=""))
+SMS_GATEWAY_SIM_NUMBER = config("SMS_GATEWAY_SIM_NUMBER", default=config("GATEWAY_SIM_NUMBER", default=""))
+SMS_GATEWAY_PASSWORD = config("SMS_GATEWAY_PASSWORD", default=config("GATEWAY_PASSWORD", default=""))
 SMS_GATEWAY_ACTIVE_WITHIN_HOURS = config("SMS_GATEWAY_ACTIVE_WITHIN_HOURS", default=0, cast=int)
 
 # PRODUCTION SECURITY
 
 # Muvlk's developer application secret never enters a browser response.
-MUVLK_ENABLED=True
-MUVLK_APP_ID="gharwork"
-MUVLK_API_KEY=""
-MUVLK_APPLICATION_SECRET="gw_7614b60709ef921d93d4fec61a3e2d4a5b10ed9beb10972a9e926b14a0bf85ac"
-MUVLK_CONTROL_URL="https://muvlk.onrender.com"
-MUVLK_SIGNALING_URL="wss://muvlk.onrender.com/v1"
-MUVLK_ALLOWED_ORIGINS=["https://gharwork-dev.vercel.app", "http://localhost:5173"]
-from corsheaders.defaults import default_headers
+MUVLK_ENABLED = config("MUVLK_ENABLED", default=False, cast=bool)
+MUVLK_APP_ID = config("MUVLK_APP_ID", default="")
+MUVLK_API_KEY = config("MUVLK_API_KEY", default="")
+MUVLK_APPLICATION_SECRET = config("MUVLK_APPLICATION_SECRET", default="")
+MUVLK_CONTROL_URL = config("MUVLK_CONTROL_URL", default=config("MUVLK_CONTROL_ORIGIN", default="https://muvlk.onrender.com")).rstrip("/")
+MUVLK_SIGNALING_URL = config("MUVLK_SIGNALING_URL", default=MUVLK_CONTROL_URL.replace("https://", "wss://").replace("http://", "ws://") + "/v1")
+MUVLK_ALLOWED_ORIGINS = [item.strip() for item in config(
+    "MUVLK_ALLOWED_ORIGINS", default="https://gharwork-dev.vercel.app,https://gharwork.vercel.app"
+).split(",") if item.strip()]
+MUVLK_ICE_SERVERS = config("MUVLK_ICE_SERVERS", default="[]", cast=json.loads)
+MUVLK_ICE_POLICY = config("MUVLK_ICE_POLICY", default="all")
+MUVLK_RETENTION_SECONDS = config("MUVLK_RETENTION_SECONDS", default=2592000, cast=int)
 CORS_ALLOW_HEADERS = [*default_headers, "x-muvlk-history"]
-MUVLK_ICE_SERVERS=[]
-MUVLK_ICE_POLICY="all"
-MUVLK_RETENTION_SECONDS=2592000
-
-MUVLK_ADMIN_USERNAME="admin"
-MUVLK_ADMIN_PASSWORD="admin@0927"
 
 if ENVIRONMENT == "production":
 

@@ -39,7 +39,7 @@ class AuditTrailTests(AdminTestCase):
             f"/api/v1/profiles/workers/{self.worker_profile.pk}/", {"is_verified_worker": True}, format="json"
         )
         self.client.patch(
-            f"/api/v1/profiles/customers/{self.customer_profile.pk}/", {"city": "Lahore"}, format="json"
+            f"/api/v1/profiles/customers/{self.customer_profile.pk}/", {"city": "Lahore", "latitude": 31, "longitude": 74}, format="json"
         )
         actions = list(AuditLog.objects.order_by("id").values_list("action", "note"))
         self.assertEqual(
@@ -53,7 +53,7 @@ class AuditTrailTests(AdminTestCase):
 
     def test_owner_edits_are_not_audited(self):
         self.as_user(self.customer).patch(
-            f"/api/v1/profiles/customers/{self.customer_profile.pk}/", {"city": "Lahore"}, format="json"
+            f"/api/v1/profiles/customers/{self.customer_profile.pk}/", {"city": "Lahore", "latitude": 31, "longitude": 74}, format="json"
         )
         self.assertEqual(AuditLog.objects.count(), 0)
 

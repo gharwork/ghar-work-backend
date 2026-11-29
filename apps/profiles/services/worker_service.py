@@ -43,10 +43,11 @@ class WorkerProfileService:
         seed_services_from_profile(profile)
         return profile
 
-    def get_worker_profile(self, profile_id):
+    def get_worker_profile(self, profile_id, lock=False):
         try:
+            queryset = WorkerProfile.objects.select_for_update() if lock else WorkerProfile.objects
             profile = (
-                WorkerProfile.objects.select_related("user")
+                queryset.select_related("user")
                 .prefetch_related("categories")
                 .get(id=profile_id)
             )
@@ -113,15 +114,19 @@ class WorkerProfileService:
 
     @transaction.atomic
     def update_worker_profile_by_id(self, profile_id, data):
-        profile = self.get_worker_profile(profile_id)
+        profile = self.get_worker_profile(profile_id, lock=True)
 
         data = data.copy()
         categories = data.pop("categories", None)
+        if "is_verified_worker" in data:
+            data["verification_declined"] = not data["is_verified_worker"]
         for field, value in data.items():
             setattr(profile, field, value)
         profile.save()
         if categories is not None:
             profile.categories.set(categories)
+        if data.get("is_verified_worker"):
+            seed_services_from_profile(profile)
         return profile
 
     def delete_worker_profile_by_id(self, profile_id):
@@ -140,13 +145,17 @@ class WorkerProfileService:
         return queryset.order_by("-created_at")
 
     @staticmethod
+    @transaction.atomic
     def admin_update_worker_verification_by_id(profile_id, is_verified):
         try:
-            profile = WorkerProfile.objects.get(id=profile_id)
+            profile = WorkerProfile.objects.select_for_update().get(id=profile_id)
         except WorkerProfile.DoesNotExist:
             raise NotFoundDomainError("Worker profile not found.")
         profile.is_verified_worker = is_verified
-        profile.save(update_fields=["is_verified_worker", "updated_at"])
+        profile.verification_declined = not is_verified
+        profile.save(update_fields=["is_verified_worker", "verification_declined", "updated_at"])
+        if is_verified:
+            seed_services_from_profile(profile)
         return profile
 
     @staticmethod

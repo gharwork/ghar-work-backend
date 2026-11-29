@@ -47,6 +47,7 @@ class WorkerProfile(models.Model):
     starting_price = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True
     )
+    verification_declined = models.BooleanField(default=False)
     is_verified_worker = models.BooleanField(default=False)
     show_phone = models.BooleanField(default=True)
     address_line = models.CharField(max_length=255, blank=True, default="")
@@ -76,6 +77,12 @@ class WorkerProfile(models.Model):
         return f"Worker: {self.first_name} {self.last_name}"
 
 class WorkerService(models.Model):
+    class Review(models.TextChoices):
+        PENDING = "PENDING_REVIEW", "Pending review"
+        APPROVED = "APPROVED", "Approved"
+        DECLINED = "DECLINED", "Declined"
+
+    review_status = models.CharField(max_length=16, choices=Review.choices, default=Review.PENDING)
     worker_profile = models.ForeignKey(
         WorkerProfile,
         on_delete=models.CASCADE,

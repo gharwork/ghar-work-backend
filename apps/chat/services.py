@@ -14,7 +14,7 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 from apps.bookings.models import Booking
 from .control import control, require, ChatError
-from .models import Conversation, Enrollment, Session, DeviceAccess, Ciphertext
+from .models import Conversation, Enrollment, InboxDevice, Session, DeviceAccess, Ciphertext
 
 # Accepted customer/provider conversations stay available for follow-up work.
 LIVE = ("IN_PROGRESS", "CANCEL_REQUESTED", "DONE")
@@ -124,6 +124,43 @@ def remember_snapshot(conversation, snapshot):
     Session.objects.update_or_create(id=snapshot["sessionId"], defaults={"conversation": conversation, "snapshot": snapshot})
 
 
+def register_inbox_device(user, body, request_origin):
+    exact(body, {"device", "signature"})
+    device = body["device"]
+    enrollment_checked(user, device, request_origin)
+    proof = ["gharwork-inbox-v1", settings.MUVLK_APP_ID, device["participantId"], device["deviceId"],
+             request_origin, device["authenticationPublicKey"], device["encryptionPublicKey"]]
+    try:
+        Ed25519PublicKey.from_public_bytes(decode(device["authenticationPublicKey"], 32)).verify(
+            decode(body["signature"], 64), json.dumps(proof, separators=(",", ":"), ensure_ascii=False).encode())
+    except InvalidSignature:
+        raise ChatError("chat_device_proof", 403) from None
+    default, _ = InboxDevice.objects.get_or_create(user=user, app_id=settings.MUVLK_APP_ID, origin=request_origin,
+                                                   defaults={"device": device})
+    return {"default": default.device == device}
+
+
+def enroll_offline_peer(scope, conversation, user, request_origin, snapshot):
+    if scope.booking:
+        members = (scope.booking.customer_profile.user_id, scope.booking.worker_profile.user_id)
+    else:
+        members = (conversation.customer_id, conversation.worker_id)
+    peer_id = members[1] if user.pk == members[0] else members[0]
+    if any(d["participantId"] == participant(peer_id) for d in snapshot["devices"]):
+        return False
+    enrollment = Enrollment.objects.filter(conversation=conversation, user_id=peer_id).first()
+    if enrollment is None:
+        default = InboxDevice.objects.filter(user_id=peer_id, app_id=settings.MUVLK_APP_ID, origin=request_origin).first()
+        if default is None:
+            return False
+        enrollment = Enrollment.objects.create(conversation=conversation, user_id=peer_id,
+                                               device_id=default.device["deviceId"], device=default.device)
+    if enrollment.revoked:
+        return False
+    control(f'/sessions/{snapshot["sessionId"]}/participants', "POST", {**enrollment.device, "ttlSeconds": 600})
+    return True
+
+
 @transaction.atomic
 def authorize(user, ref, body, request_origin):
     scope = membership(user, ref, live=True, lock=True)
@@ -159,9 +196,7 @@ def authorize(user, ref, body, request_origin):
         creation_key = hashlib.sha256(f"gharwork:{settings.MUVLK_APP_ID}:{creation_scope}:{previous.pk if previous else 'initial'}".encode()).hexdigest()
         snapshot = control("/sessions", "POST", {"ttlSeconds": 86400, "maxParticipants": 2}, idempotency_key=creation_key)
         remember_snapshot(conversation, snapshot)
-        # Previously approved offline devices keep their keys across session rotation.
-        for previous in Enrollment.objects.filter(conversation=conversation, revoked=False).exclude(user=user):
-            control(f'/sessions/{snapshot["sessionId"]}/participants', "POST", {**previous.device, "ttlSeconds": 600})
+    enroll_offline_peer(scope, conversation, user, request_origin, snapshot)
     grant = control(f'/sessions/{snapshot["sessionId"]}/participants', "POST", {**body, "ttlSeconds": 600, "operations": ["signaling:join", "signaling:send"]})
     snapshot = control(f'/sessions/{snapshot["sessionId"]}')
     remember_snapshot(conversation, snapshot)
@@ -172,6 +207,20 @@ def fetch_session(user, ref, session_id):
     membership(user, ref, live=True)
     require(Session.objects.filter(pk=session_id, ended_at=None, **lookup(ref, "conversation")).exists(), "chat_session_scope", 404)
     snapshot = control(f"/sessions/{session_id}")
+    return snapshot
+
+
+@transaction.atomic
+def refresh_peer(user, ref, session_id, request_origin):
+    scope = membership(user, ref, live=True, lock=True)
+    enrollment = Enrollment.objects.filter(user=user, revoked=False, **lookup(ref, "conversation")).select_related("conversation").first()
+    require(enrollment and request_origin == enrollment.device["origin"] and request_origin in settings.MUVLK_ALLOWED_ORIGINS,
+            "chat_device_not_approved", 403)
+    require(Session.objects.filter(pk=session_id, conversation=enrollment.conversation, ended_at=None).exists(), "chat_session_scope", 404)
+    snapshot = control(f"/sessions/{session_id}")
+    if enroll_offline_peer(scope, enrollment.conversation, user, request_origin, snapshot):
+        snapshot = control(f"/sessions/{session_id}")
+        remember_snapshot(enrollment.conversation, snapshot)
     return snapshot
 
 

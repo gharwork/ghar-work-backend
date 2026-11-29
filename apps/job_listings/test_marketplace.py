@@ -11,6 +11,7 @@ JOBS = "/api/v1/worker/job-listings/"
 
 
 def post_job(customer_user, category, title, budget=None, location=testing.LAHORE, **fields):
+    fields.setdefault("status", "OPEN")
     profile = customer_user.customer_profile
     return JobListing.objects.create(
         customer_profile=profile, service_category=category, title=title, budget=budget,
@@ -38,16 +39,17 @@ class JobMarketTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         return {item["title"] for item in response.json()["data"]}
 
-    def test_worker_sees_every_open_job_with_filters(self):
-        self.assertEqual(self.titles(), {"Fix kitchen leak", "Deep clean flat", "Replace tap"})
-        self.assertEqual(self.titles(category="cleaning"), {"Deep clean flat"})
+    def test_worker_sees_open_jobs_in_own_categories(self):
+        self.assertEqual(self.titles(), {"Fix kitchen leak", "Replace tap"})
+        self.assertEqual(self.titles(category="cleaning"), set())
         self.assertEqual(self.titles(mine="true"), {"Fix kitchen leak", "Replace tap"})
         self.assertEqual(self.titles(city="Karachi"), {"Replace tap"})
-        self.assertEqual(self.titles(min_budget=5000), {"Deep clean flat"})
+        self.assertEqual(self.titles(min_budget=5000), set())
         self.assertEqual(self.titles(search="leak"), {"Fix kitchen leak"})
-        self.assertEqual(self.titles(radius_km=30), {"Fix kitchen leak", "Deep clean flat"})
+        self.assertEqual(self.titles(radius_km=30), {"Fix kitchen leak"})
 
     def test_sorting(self):
+        testing.offer(self.worker, self.cleaning)
         ordered = [j["title"] for j in self.client.get(JOBS, {"sort": "budget_high"}).json()["data"]]
         self.assertEqual(ordered[:2], ["Deep clean flat", "Fix kitchen leak"])
         nearest = self.client.get(JOBS, {"sort": "nearest"}).json()["data"]

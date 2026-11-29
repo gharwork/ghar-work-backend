@@ -40,6 +40,16 @@ class Report(models.Model):
         ordering = ["-created_at"]
 
 
+class InboxDevice(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    app_id = models.CharField(max_length=64)
+    origin = models.URLField()
+    device = models.JSONField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "app_id", "origin"], name="chat_one_inbox_device")]
+
+
 class Enrollment(models.Model):
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)

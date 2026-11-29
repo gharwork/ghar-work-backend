@@ -31,7 +31,7 @@ class CustomerJobListingListCreateView(APIView):
 
         listing = JobListingService.create_listing(request.user, serializer.validated_data)
         return ApiResponse.success(
-            message="Job listing created successfully.",
+            message="Job submitted for admin review.",
             data=JobListingSerializer(listing).data,
             status_code=status.HTTP_201_CREATED,
         )

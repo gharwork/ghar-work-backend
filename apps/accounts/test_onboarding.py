@@ -48,7 +48,7 @@ class OnboardingTests(TestCase):
                     email=f"{role.lower()}@example.invalid", role=self.roles[role]
                 )
                 self.me()
-                body = {"first_name": "Synthetic", "last_name": role, "address_line": "Model Town", "city": "Lahore"}
+                body = {"first_name": "Synthetic", "last_name": role, "address_line": "Model Town", "city": "Lahore", "latitude": 31, "longitude": 74}
                 if role == "WORKER":
                     body["cnic_number"] = "35202-1234567-2"
                 # Submitted ownership must never override the authenticated owner.
@@ -113,7 +113,7 @@ class OnboardingTests(TestCase):
         profile.categories.add(category)
         self.me()
         response = self.client.post("/api/v1/profiles/workers/", {
-            "first_name": "Ali", "last_name": "Test", "cnic_number": profile.cnic_number,
+            "first_name": "Ali", "last_name": "Test", "cnic_number": profile.cnic_number, "latitude": 31, "longitude": 74,
         }, format="json")
         self.assertEqual(response.status_code, 201, response.data)
         profile.refresh_from_db()
@@ -150,7 +150,7 @@ class OnboardingTests(TestCase):
         self.user = User.objects.get(pk=first.data["data"]["user"]["id"])
         self.user.role = self.roles["CUSTOMER"]
         self.user.save()
-        profile = CustomerProfile.objects.create(user=self.user, first_name="Google", last_name="Test")
+        profile = CustomerProfile.objects.create(user=self.user, first_name="Google", last_name="Test", latitude=31, longitude=74)
         again = self.client.post("/api/v1/auth/google/", {"id_token": "synthetic"})
         self.assertEqual(again.status_code, 200)
         self.assertFalse(again.data["data"]["is_new_user"])

@@ -28,7 +28,7 @@ class JobListing(models.Model):
     status = models.CharField(
         max_length=30,
         choices=JobListingStatus.choices,
-        default=JobListingStatus.OPEN,
+        default=JobListingStatus.PENDING_REVIEW,
     )
     is_direct = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)

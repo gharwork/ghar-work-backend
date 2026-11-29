@@ -1,8 +1,12 @@
 from django.urls import path
 
 from . import views
+from .views.listing_review import JobReview, ServiceQueue, ServiceReview
 
 urlpatterns = [
+    path("job-listings/<int:id>/review/", JobReview.as_view()),
+    path("worker-services/", ServiceQueue.as_view()),
+    path("worker-services/<int:id>/review/", ServiceReview.as_view()),
     path("auth/login/", views.AdminLoginView.as_view(), name="admin-login"),
     path("stats/", views.DashboardStatsView.as_view(), name="admin-stats"),
     path("audit-logs/", views.AuditLogListView.as_view(), name="admin-audit-logs"),

@@ -27,7 +27,7 @@ class JobListingService:
 
         data = data.copy()
         data["customer_profile"] = customer_profile
-        data["status"] = JobListingStatus.OPEN
+        data["status"] = JobListingStatus.PENDING_REVIEW
 
         # Auto-inherit location from customer_profile if not explicitly passed
         if not data.get("formatted_address") or not str(data.get("formatted_address")).strip():
@@ -43,6 +43,9 @@ class JobListingService:
         if not data.get("place_id"):
             data["place_id"] = customer_profile.place_id
 
+        for field, limit in (("latitude", 90), ("longitude", 180)):
+            if data[field] is None or not -limit <= data[field] <= limit:
+                raise ValidationDomainError("Choose a valid location for this job.", {field: ["A map location is required."]})
         listing = JobListing.objects.create(**data)
 
         customer_profile.jobs_posted += 1
@@ -98,15 +101,19 @@ class JobListingService:
         """
         listing = cls.get_customer_listing(customer_user, listing_id, for_update=True)
 
-        if listing.status != JobListingStatus.OPEN:
+        if listing.status not in (JobListingStatus.OPEN, JobListingStatus.PENDING_REVIEW, JobListingStatus.DECLINED):
             raise ConflictDomainError(
-                f"Job listing can only be edited while OPEN. Current status: '{listing.status}'."
+                f"Assigned and closed jobs cannot be edited. Current status: '{listing.status}'."
             )
 
         for field, value in data.items():
             if field not in ("id", "customer_profile", "status", "created_at", "updated_at"):
                 setattr(listing, field, value)
 
+        if (listing.latitude is None or listing.longitude is None or
+                not -90 <= listing.latitude <= 90 or not -180 <= listing.longitude <= 180):
+            raise ValidationDomainError("Choose a valid location for this job.")
+        listing.status = JobListingStatus.PENDING_REVIEW
         listing.save()
         return listing
 
@@ -169,6 +176,7 @@ class JobListingService:
             JobListing.objects.filter(
                 status=JobListingStatus.OPEN,
                 service_category_id__in=linked_category_ids,
+                service_category__is_active=True, is_direct=False,
             )
             .select_related("customer_profile", "service_category")
             .order_by("-created_at")
@@ -193,7 +201,7 @@ class JobListingService:
                     if dist is not None and dist <= radius_km:
                         item.distance_km = round(dist, 2)
                         filtered.append(item)
-            return filtered
+            return sorted(filtered, key=lambda item: item.distance_km)
 
         return listings
 

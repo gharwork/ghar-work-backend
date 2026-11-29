@@ -45,7 +45,7 @@ class JobListingsAndSubmissionsTests(TestCase):
         self.worker_user = User.objects.create_user(phone="+923002222222", first_name="Usman", last_name="Worker", role=self.worker_role)
         self.worker_profile = WorkerProfile.objects.create(
             user=self.worker_user,
-            first_name="Usman",
+            is_verified_worker=True, first_name="Usman",
             last_name="Worker",
             cnic_number="35201-1111111-1",
             formatted_address="Model Town, Lahore",
@@ -83,7 +83,7 @@ class JobListingsAndSubmissionsTests(TestCase):
         self.assertEqual(self.customer_profile.jobs_posted, 1)
 
         listing = JobListing.objects.get(id=response.data["data"]["id"])
-        self.assertEqual(listing.status, JobListingStatus.OPEN)
+        self.assertEqual(listing.status, JobListingStatus.PENDING_REVIEW)
 
     def test_customer_creates_listing_inheriting_profile_location(self):
         self.client.force_authenticate(user=self.customer_user)
@@ -118,7 +118,7 @@ class JobListingsAndSubmissionsTests(TestCase):
         listing = JobListing.objects.create(
             customer_profile=self.customer_profile,
             service_category=self.cat_plumbing,
-            title="Original title",
+            title="Original title", latitude=31.52, longitude=74.35,
             formatted_address="Gulberg, Lahore",
             status=JobListingStatus.OPEN,
         )
