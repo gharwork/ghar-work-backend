@@ -1,10 +1,9 @@
 from django.conf import settings
-from django.db.models import Q
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.throttling import UserRateThrottle
-from apps.bookings.models import Booking
-from . import services
+from rest_framework.throttling import ScopedRateThrottle, UserRateThrottle
+from apps.bookings.serializers import BookingSerializer
+from . import inbox, services, threads
 from .control import require
 
 
@@ -26,49 +25,71 @@ class ChatView(APIView):
         response["Cache-Control"] = "no-store"
         return response
 
+    def ref(self):
+        if "thread_id" in self.kwargs:
+            return services.thread_ref(self.kwargs["thread_id"])
+        return services.booking_ref(self.kwargs["booking_id"])
+
 
 class Bootstrap(ChatView):
     def get(self, request):
         after = request.query_params.get("after", "0")
         require(after.isdigit())
-        bookings = list(Booking.objects.select_related("customer_profile", "worker_profile", "job_listing__service_category")
-                        .filter(Q(customer_profile__user=request.user) | Q(worker_profile__user=request.user))
-                        .filter(status__in=services.READABLE, pk__gt=int(after)).order_by("pk")[:101])
-        records = []
-        for booking in bookings[:100]:
-            peer = booking.worker_profile if booking.customer_profile.user_id == request.user.pk else booking.customer_profile
-            records.append({"id": f"booking_{booking.pk}", "bookingId": booking.pk,
-                            "peerParticipantId": services.participant(peer.user_id),
-                            "name": f"{peer.first_name} {peer.last_name}", "job": booking.job_listing.title,
-                            "service": booking.job_listing.service_category.service_name,
-                            "price": str(booking.price_snapshot), "status": booking.status,
-                            "canSend": booking.status in services.LIVE})
+        records, following = inbox.conversations(request.user, int(after))
         return self.result({"appId": settings.MUVLK_APP_ID, "accountId": services.participant(request.user.pk),
                             "participantId": services.participant(request.user.pk), "signalingUrl": settings.MUVLK_SIGNALING_URL,
                             "iceServers": settings.MUVLK_ICE_SERVERS, "iceTransportPolicy": settings.MUVLK_ICE_POLICY,
-                            "conversations": records, "next": bookings[99].pk if len(bookings) > 100 else None})
+                            "conversations": records, "next": following})
 
 
 class Authorize(ChatView):
-    def post(self, request, booking_id):
-        return self.result(services.authorize(request.user, booking_id, request.data, request.headers.get("Origin")))
+    def post(self, request, **kwargs):
+        return self.result(services.authorize(request.user, self.ref(), request.data, request.headers.get("Origin")))
 
 
 class Registry(ChatView):
-    def get(self, request, booking_id, session_id):
-        return self.result(services.fetch_session(request.user, booking_id, session_id))
+    def get(self, request, session_id, **kwargs):
+        return self.result(services.fetch_session(request.user, self.ref(), session_id))
 
 
 class Challenge(ChatView):
-    def post(self, request, booking_id):
-        return self.result(services.challenge(request.user, booking_id, request.data, request.headers.get("Origin")))
+    def post(self, request, **kwargs):
+        return self.result(services.challenge(request.user, self.ref(), request.data, request.headers.get("Origin")))
 
 
 class HistoryAuthorize(ChatView):
-    def post(self, request, booking_id):
-        return self.result(services.history_authorize(request.user, booking_id, request.data, request.headers.get("Origin")))
+    def post(self, request, **kwargs):
+        return self.result(services.history_authorize(request.user, self.ref(), request.data, request.headers.get("Origin")))
 
 
 class History(ChatView):
-    def post(self, request, booking_id, action):
-        return self.result(services.storage(request.user, booking_id, action, request.data, request.headers.get("X-Muvlk-History"), request.headers.get("Origin")))
+    def post(self, request, action, **kwargs):
+        return self.result(services.storage(request.user, self.ref(), action, request.data, request.headers.get("X-Muvlk-History"), request.headers.get("Origin")))
+
+
+class ThreadStart(ChatView):
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "chat_start"
+
+    def post(self, request):
+        thread = threads.start(request.user, request.data)
+        return self.result(inbox.single_thread(thread, request.user))
+
+
+class ThreadBlock(ChatView):
+    def post(self, request, thread_id):
+        require(isinstance(request.data, dict) and set(request.data) == {"blocked"})
+        thread = threads.set_blocked(request.user, thread_id, request.data["blocked"])
+        return self.result(inbox.single_thread(thread, request.user))
+
+
+class ThreadReport(ChatView):
+    def post(self, request, thread_id):
+        thread = threads.report(request.user, thread_id, request.data)
+        return self.result(inbox.single_thread(thread, request.user))
+
+
+class ThreadHire(ChatView):
+    def post(self, request, thread_id):
+        booking = threads.hire(request.user, thread_id, request.data)
+        return self.result(BookingSerializer(booking).data)

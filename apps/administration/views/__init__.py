@@ -7,11 +7,14 @@ from .moderation_view import (
     AdminJobListingListView,
     AdminWorkerVerificationView,
 )
+from .report_view import AdminChatReportListView, AdminChatReportResolveView
 from .overview_view import AuditLogListView, DashboardStatsView
 
 __all__ = [
     "AdminBookingListView",
     "AdminBookingResolveView",
+    "AdminChatReportListView",
+    "AdminChatReportResolveView",
     "AdminJobListingCancelView",
     "AdminJobListingListView",
     "AdminLoginView",

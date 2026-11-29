@@ -4,6 +4,7 @@ from apps.common.constants import RoleEnum
 from apps.common.exceptions import ForbiddenDomainError, NotFoundDomainError, ValidationDomainError
 from apps.common.utils.geo import haversine_distance
 from apps.profiles.models import WorkerProfile
+from apps.profiles.services.catalog_service import seed_services_from_profile
 
 
 class WorkerProfileService:
@@ -39,6 +40,7 @@ class WorkerProfileService:
         profile, _ = WorkerProfile.objects.update_or_create(user=self.user, defaults=data)
         if categories is not None:
             profile.categories.set(categories)
+        seed_services_from_profile(profile)
         return profile
 
     def get_worker_profile(self, profile_id):

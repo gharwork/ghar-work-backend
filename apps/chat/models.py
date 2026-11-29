@@ -3,12 +3,41 @@ from django.db import models
 
 
 class Conversation(models.Model):
-    booking = models.OneToOneField("bookings.Booking", on_delete=models.PROTECT)
+    booking = models.OneToOneField("bookings.Booking", on_delete=models.PROTECT, null=True, blank=True)
+    customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="customer_threads")
+    worker = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="worker_threads")
+    job_listing = models.ForeignKey("job_listings.JobListing", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    worker_service = models.ForeignKey("profiles.WorkerService", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    started_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    blocked_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    last_activity = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["customer", "worker"], condition=models.Q(booking__isnull=True), name="chat_one_direct_thread_per_pair"),
+            models.CheckConstraint(condition=models.Q(booking__isnull=False) | (models.Q(customer__isnull=False) & models.Q(worker__isnull=False)), name="chat_thread_has_members"),
+        ]
 
     @property
     def public_id(self):
-        return f"booking_{self.booking_id}"
+        return f"booking_{self.booking_id}" if self.booking_id else f"direct_{self.pk}"
+
+
+class Report(models.Model):
+    REASONS = [("SPAM", "Spam"), ("ABUSE", "Abusive behaviour"), ("FRAUD", "Fraud or scam"), ("OTHER", "Other")]
+
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="reports")
+    reporter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chat_reports")
+    reported = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="chat_reports_received")
+    reason = models.CharField(max_length=12, choices=REASONS)
+    details = models.CharField(max_length=500, blank=True, default="")
+    resolved = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "chat_report"
+        ordering = ["-created_at"]
 
 
 class Enrollment(models.Model):

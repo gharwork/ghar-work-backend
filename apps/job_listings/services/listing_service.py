@@ -61,7 +61,7 @@ class JobListingService:
             raise ForbiddenDomainError("Only users with a Customer Profile can view their listings.")
 
         queryset = (
-            JobListing.objects.filter(customer_profile=customer_profile)
+            JobListing.objects.filter(customer_profile=customer_profile, is_direct=False)
             .select_related("service_category", "customer_profile")
             .order_by("-created_at")
         )

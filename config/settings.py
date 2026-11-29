@@ -180,7 +180,12 @@ REST_FRAMEWORK = {
     # PAGINATION
     "DEFAULT_PAGINATION_CLASS": "apps.common.custom_pagination.StandardResultsPagination",
     "PAGE_SIZE": 10,
-    "DEFAULT_THROTTLE_RATES": {"admin": "240/minute", "admin_login": "10/minute"},
+    "DEFAULT_THROTTLE_RATES": {
+        "admin": "240/minute",
+        "admin_login": "10/minute",
+        "contact_reveal": "60/hour",
+        "chat_start": "60/hour",
+    },
     "EXCEPTION_HANDLER":"apps.common.api_exception_handler.custom_exception_handler"
 }
 
@@ -194,7 +199,7 @@ SIMPLE_JWT = {
     ),
     # Refresh token lifetime
     "REFRESH_TOKEN_LIFETIME": timedelta(
-        days=7,
+        days=30,
     ),
     # Rotate refresh token after use
     "ROTATE_REFRESH_TOKENS": True,
@@ -259,7 +264,7 @@ MUVLK_ALLOWED_ORIGINS=["https://gharwork-dev.vercel.app", "http://localhost:5173
 from corsheaders.defaults import default_headers
 CORS_ALLOW_HEADERS = [*default_headers, "x-muvlk-history"]
 MUVLK_ICE_SERVERS=[]
-MUVLK_ICE_POLICY=all
+MUVLK_ICE_POLICY="all"
 MUVLK_RETENTION_SECONDS=2592000
 
 MUVLK_ADMIN_USERNAME="admin"

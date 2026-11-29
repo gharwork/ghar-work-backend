@@ -7,6 +7,7 @@ from .views import (
     WorkerProfileDetailView,
     WorkerProfileListCreateView,
 )
+from .views.directory_view import WorkerServiceDetailView, WorkerServiceListCreateView
 
 urlpatterns = [
     # CUSTOMERS
@@ -19,6 +20,17 @@ urlpatterns = [
         "customers/<int:id>/",
         CustomerProfileDetailView.as_view(),
         name="customer-profile-detail",
+    ),
+    # WORKER SERVICES
+    path(
+        "worker-services/",
+        WorkerServiceListCreateView.as_view(),
+        name="worker-service-list-create",
+    ),
+    path(
+        "worker-services/<int:id>/",
+        WorkerServiceDetailView.as_view(),
+        name="worker-service-detail",
     ),
     # WORKERS
     path(

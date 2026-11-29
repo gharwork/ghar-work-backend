@@ -104,6 +104,7 @@ class WorkerProfileSerializer(serializers.ModelSerializer):
             "years_experience",
             "starting_price",
             "is_verified_worker",
+            "show_phone",
             "address_line",
             "city",
             "formatted_address",

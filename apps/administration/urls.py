@@ -20,6 +20,12 @@ urlpatterns = [
         views.AdminJobListingCancelView.as_view(),
         name="admin-job-listing-cancel",
     ),
+    path("chat-reports/", views.AdminChatReportListView.as_view(), name="admin-chat-reports"),
+    path(
+        "chat-reports/<int:id>/resolve/",
+        views.AdminChatReportResolveView.as_view(),
+        name="admin-chat-report-resolve",
+    ),
     path(
         "workers/<int:id>/verification/",
         views.AdminWorkerVerificationView.as_view(),

@@ -11,8 +11,10 @@ from apps.job_listings.serializers import (
     JobListingUpdateSerializer,
     JobSubmissionCreateSerializer,
     JobSubmissionSerializer,
+    MarketJobSerializer,
 )
 from apps.job_listings.services.listing_service import JobListingService
+from apps.job_listings.services.marketplace_service import JobMarketService
 from apps.job_listings.services.submission_service import JobSubmissionService
 
 
@@ -72,6 +74,16 @@ class CustomerJobListingCancelView(APIView):
         )
 
 
+class CustomerJobListingRenewView(APIView):
+    permission_classes = [IsCustomer]
+
+    def post(self, request, id):
+        listing = JobMarketService.renew(request.user, id)
+        return ApiResponse.success(
+            message="Job listing renewed.", data=JobListingSerializer(listing).data
+        )
+
+
 class CustomerJobListingProposalsView(APIView):
     permission_classes = [IsCustomer]
 
@@ -103,29 +115,26 @@ class WorkerJobListingListView(APIView):
     permission_classes = [IsWorker]
 
     def get(self, request):
-        category = request.query_params.get("category")
-        radius = request.query_params.get("radius_km") or request.query_params.get("radius", "10")
-        try:
-            radius_km = float(radius)
-        except ValueError:
-            radius_km = 10.0
-
-        lat = request.query_params.get("latitude")
-        lon = request.query_params.get("longitude")
-        latitude = float(lat) if lat else None
-        longitude = float(lon) if lon else None
-
-        listings = JobListingService.list_worker_job_listings(
-            worker_user=request.user,
-            category=category,
-            radius_km=radius_km,
-            latitude=latitude,
-            longitude=longitude,
-        )
+        listings = JobMarketService.search(request.user, request.query_params)
         paginator = StandardResultsPagination()
         page = paginator.paginate_queryset(listings, request)
-        serializer = JobListingSerializer(page, many=True)
-        return paginator.get_paginated_response(serializer.data)
+        return paginator.get_paginated_response(MarketJobSerializer(page, many=True).data)
+
+
+class WorkerJobListingDetailView(APIView):
+    permission_classes = [IsWorker]
+
+    def get(self, request, id):
+        listing = JobMarketService.detail(request.user, id)
+        return ApiResponse.success(data=MarketJobSerializer(listing).data)
+
+
+class WorkerJobListingSummaryView(APIView):
+    permission_classes = [IsWorker]
+
+    def get(self, request):
+        count = JobMarketService.new_count(request.user, request.query_params.get("since"))
+        return ApiResponse.success(data={"new_jobs": count})
 
 
 class WorkerProposalSubmitView(APIView):

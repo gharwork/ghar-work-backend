@@ -70,6 +70,8 @@ urlpatterns = [
     path("api/v1/roles/", include("apps.roles.urls"), name="roles"),
     # Profiles
     path("api/v1/profiles/", include("apps.profiles.urls"), name="profiles"),
+    # Worker directory
+    path("api/v1/directory/", include("apps.profiles.directory_urls")),
     # Categories
     path("api/v1/categories/", include("apps.categories.urls"), name="categories"),
     # Job Listings - Customer namespace
