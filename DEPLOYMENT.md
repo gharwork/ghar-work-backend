@@ -29,3 +29,5 @@ After deployment, a read-only request to `/api/v1/profiles/workers/0/` must retu
 the JSON 404 `Worker profile not found.`, not 500. ID zero is not a real profile.
 This probe exercises the profile schema without exposing account data. A real
 Google session is still needed to confirm provider-to-dashboard behavior.
+
+Marketplace release: migrations for worker services, direct chat threads and direct job listings are additive and run automatically on deploy.
