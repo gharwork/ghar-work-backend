@@ -27,6 +27,8 @@ class GatewayDeliveryTests(TestCase):
         thread.start()
         self.addCleanup(thread.join)
         self.addCleanup(server.shutdown)
+        from apps.roles.models import Role
+        Role.objects.get_or_create(role_key="CUSTOMER", defaults={"role_display_name": "Customer"})
         client = APIClient()
         phone = "+923001234567"
         with override_settings(SMS_DEV_MODE=False, SMS_GATEWAY_USERNAME="fixture", SMS_GATEWAY_PASSWORD="fixture",
@@ -42,7 +44,7 @@ class GatewayDeliveryTests(TestCase):
             self.assertEqual(body["simNumber"], 2)
             code = re.search(r"\b\d{6}\b", body["textMessage"]["text"]).group()
             self.assertNotIn(code, sent.content.decode())
-            verified = client.post("/api/v1/phone/verify-otp/", {"phone": phone, "code": code})
+            verified = client.post("/api/v1/phone/verify-otp/", {"phone": phone, "code": code, "role_key": "CUSTOMER"})
             self.assertEqual(verified.status_code, 201)
             client.credentials(HTTP_AUTHORIZATION="Bearer " + verified.data["data"]["tokens"]["access"])
             self.assertEqual(client.get("/api/v1/auth/me/").data["data"]["phone"], phone)

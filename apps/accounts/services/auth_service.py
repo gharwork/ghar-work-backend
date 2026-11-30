@@ -4,6 +4,7 @@ from rest_framework_simplejwt.tokens import (
     RefreshToken,
 )
 from ..models import User
+from .role_service import signup_role
 
 
 class AuthService:
@@ -20,38 +21,23 @@ class AuthService:
 
     # PHONE AUTHENTICATION
     @transaction.atomic
-    def authenticate_phone(self, phone):
+    def authenticate_phone(self, phone, role_key=None):
         user = User.objects.select_for_update().filter(phone=phone).first()
+        if user is None:
+            user, created = User.objects.get_or_create(
+                phone=phone, defaults={"role": signup_role(role_key), "is_active": True, "is_verified": True},
+            )
+            if created:
+                user.set_unusable_password()
+                user.save(update_fields=["password"])
+                return user, True
 
         # Existing account
-        if user:
-            if not user.is_active:
-                raise ValueError("This account is inactive.")
-
-            user.is_verified = True
-            user.save(
-                update_fields=[
-                    "is_verified",
-                    "updated_at",
-                ]
-            )
-            return (
-                user,
-                False,
-            )
-
-        # New account
-        user = User.objects.create(
-            phone=phone,
-            is_active=True,
-            is_verified=True,
-        )
-        user.set_unusable_password()
-
-        return (
-            user,
-            True,
-        )
+        if not user.is_active:
+            raise ValueError("This account is inactive.")
+        user.is_verified = True
+        user.save(update_fields=["is_verified", "updated_at"])
+        return user, False
 
     # PHONE LINKING
     @transaction.atomic

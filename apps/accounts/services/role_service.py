@@ -1,6 +1,16 @@
 from django.utils import timezone
 
 from apps.common.exceptions import ValidationDomainError
+from apps.roles.models import Role
+
+
+def signup_role(value):
+    if value not in ("CUSTOMER", "WORKER"):
+        raise ValidationDomainError("Choose Customer or Worker to create an account.")
+    try:
+        return Role.objects.get(role_key=value, is_active=True)
+    except Role.DoesNotExist:
+        raise ValidationDomainError("That account type is currently unavailable.")
 
 
 class RoleService:

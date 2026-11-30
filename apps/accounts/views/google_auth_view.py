@@ -1,4 +1,5 @@
 from decouple import config
+from django.db import transaction
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import update_last_login
 from google.auth.transport import requests as google_requests
@@ -12,6 +13,7 @@ from apps.common.api_response_builder import ApiResponse
 
 from ..serializers import GoogleAuthSerializer, UserSerializer
 from ..services import auth_service
+from ..services.role_service import signup_role
 
 User = get_user_model()
 
@@ -71,21 +73,22 @@ class GoogleAuthView(APIView):
                 status_code=status.HTTP_409_CONFLICT,
             )
 
-        user = User.objects.create(
-            email=email,
-            first_name=google_data.get("given_name", ""),
-            last_name=google_data.get("family_name", ""),
-            google_id=google_id,
-            is_active=True,
-            is_verified=True,
-        )
-        user.set_unusable_password()
+        with transaction.atomic():
+            user = User.objects.create_user(
+                role=signup_role(request.data.get("role_key")),
+                email=email,
+                first_name=google_data.get("given_name", ""),
+                last_name=google_data.get("family_name", ""),
+                google_id=google_id,
+                is_active=True,
+                is_verified=True,
+            )
 
-        tokens = self.auth_service_instance.create_tokens_for_user(user)
-        update_last_login(None, user)
+            tokens = self.auth_service_instance.create_tokens_for_user(user)
+            update_last_login(None, user)
 
-        return ApiResponse.success(
-            message="Account created successfully.",
-            data={"is_new_user": True, "user": UserSerializer(user).data, "tokens": tokens},
-            status_code=status.HTTP_201_CREATED,
-        )
+            return ApiResponse.success(
+                message="Account created successfully.",
+                data={"is_new_user": True, "user": UserSerializer(user).data, "tokens": tokens},
+                status_code=status.HTTP_201_CREATED,
+            )

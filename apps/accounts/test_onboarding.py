@@ -137,19 +137,30 @@ class OnboardingTests(TestCase):
         self.assertTrue(profile.categories.filter(pk=category.pk).exists())
 
     @override_settings(SMS_DEV_MODE=True)
+    def test_verified_phone_without_a_public_role_cannot_create_an_account(self):
+        for index, role in enumerate(("", "ADMIN")):
+            phone = f"+92300999000{index}"
+            code = self.client.post("/api/v1/auth/phone/request-otp/", {"phone": phone}).data["data"]["dev_otp"]
+            response = self.client.post("/api/v1/auth/phone/verify-otp/", {"phone": phone, "code": code, "role_key": role})
+            self.assertEqual(response.status_code, 400)
+            self.assertFalse(User.objects.filter(phone=phone).exists())
+
+    @override_settings(SMS_DEV_MODE=True)
     @patch("apps.accounts.views.phone_otp_view.SMSService.send_otp")
-    def test_phone_login_returns_same_account_and_new_phone_starts_role_selection(self, send):
+    def test_phone_login_preserves_identity_and_signup_sets_selected_role(self, send):
         for phone, new in ((self.user.phone, False), ("+923001234568", True)):
             with self.subTest(new=new):
                 requested = self.client.post("/api/v1/auth/phone/request-otp/", {"phone": phone})
                 self.assertEqual(requested.status_code, 200)
                 verified = self.client.post("/api/v1/auth/phone/verify-otp/", {
-                    "phone": phone, "code": requested.data["data"]["dev_otp"],
+                    "phone": phone, "code": requested.data["data"]["dev_otp"], **({"role_key": "WORKER"} if new else {}),
                 })
                 self.assertEqual(verified.status_code, 201 if new else 200)
                 result = verified.data["data"]
                 self.assertEqual(result["is_new_user"], new)
-                self.assertEqual(result["user"]["onboarding_step"], "choose_role")
+                self.assertEqual(result["user"]["onboarding_step"], "complete_profile" if new else "choose_role")
+                if new:
+                    self.assertEqual(result["user"]["role_key"], "WORKER")
                 if not new:
                     self.assertEqual(result["user"]["id"], self.user.pk)
                 self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {result['tokens']['access']}")
@@ -160,9 +171,14 @@ class OnboardingTests(TestCase):
     @patch("apps.accounts.views.google_auth_view.id_token.verify_oauth2_token")
     def test_google_first_signup_and_returning_login_use_database_state(self, verify, config):
         verify.return_value = {"sub": "synthetic-google", "email": "google@example.invalid", "email_verified": True, "given_name": "Google", "family_name": "Test"}
-        first = self.client.post("/api/v1/auth/google/", {"id_token": "synthetic"})
+        for invalid in ("", "ADMIN"):
+            rejected = self.client.post("/api/v1/auth/google/", {"id_token": "synthetic", "role_key": invalid})
+            self.assertEqual(rejected.status_code, 400)
+            self.assertFalse(User.objects.filter(google_id="synthetic-google").exists())
+        first = self.client.post("/api/v1/auth/google/", {"id_token": "synthetic", "role_key": "CUSTOMER"})
         self.assertEqual(first.status_code, 201)
-        self.assertEqual(first.data["data"]["user"]["onboarding_step"], "choose_role")
+        self.assertEqual(first.data["data"]["user"]["role_key"], "CUSTOMER")
+        self.assertEqual(first.data["data"]["user"]["onboarding_step"], "complete_profile")
         self.user = User.objects.get(pk=first.data["data"]["user"]["id"])
         self.user.role = self.roles["CUSTOMER"]
         self.user.save()

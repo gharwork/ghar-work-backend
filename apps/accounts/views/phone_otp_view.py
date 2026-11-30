@@ -102,11 +102,11 @@ class PhoneOTPVerifyView(APIView):
         if purpose == OTPVerification.Purpose.PHONE_LINK:
             return self._link_phone(request, phone)
 
-        return self._authenticate_phone(phone)
+        return self._authenticate_phone(phone, request.data.get("role_key"))
 
-    def _authenticate_phone(self, phone):
+    def _authenticate_phone(self, phone, role_key):
         try:
-            user, is_new_user = self.auth_service_instance.authenticate_phone(phone)
+            user, is_new_user = self.auth_service_instance.authenticate_phone(phone, role_key)
         except ValueError as exc:
             return ApiResponse.error(
                 message=str(exc), status_code=status.HTTP_403_FORBIDDEN

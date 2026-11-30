@@ -73,7 +73,7 @@ class AuthSchemaDeploymentTests(TransactionTestCase):
                 self.assertEqual(client.get("/").status_code, 200)
                 with self.assertLogs("apps.common.api_exception_handler", level="ERROR"):
                     for token in ("customer", "worker", "new-user"):
-                        failure = client.post("/api/v1/auth/google/", {"id_token": token})
+                        failure = client.post("/api/v1/auth/google/", {"id_token": token, "role_key": "CUSTOMER"})
                         self.assertEqual(failure.status_code, 500)
                         self.assertEqual(failure.data["message"], "An unexpected error occurred. Please try again later.")
                     self.assertEqual(client.get("/api/v1/profiles/workers/0/").status_code, 500)
@@ -102,10 +102,10 @@ class AuthSchemaDeploymentTests(TransactionTestCase):
                     self.assertEqual(client.get("/api/v1/auth/me/").data["data"]["onboarding_step"], "ready")
 
                 client.credentials()
-                for token, expected_status in (("new-user", 200), ("fresh-user", 201)):
-                    login = client.post("/api/v1/auth/google/", {"id_token": token})
+                for token, expected_status in (("new-user", 201), ("fresh-user", 201)):
+                    login = client.post("/api/v1/auth/google/", {"id_token": token, "role_key": "CUSTOMER"})
                     self.assertEqual(login.status_code, expected_status)
-                    self.assertEqual(login.data["data"]["user"]["onboarding_step"], "choose_role")
+                    self.assertEqual(login.data["data"]["user"]["onboarding_step"], "complete_profile")
                 self.assertEqual(client.get("/api/v1/profiles/workers/0/").status_code, 404)
         finally:
             MigrationExecutor(connection).migrate(latest)
