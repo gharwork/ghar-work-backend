@@ -45,6 +45,7 @@ class UserSerializer(serializers.ModelSerializer):
     customer_profile_id = serializers.IntegerField(source="customer_profile.id", read_only=True, default=None)
     worker_profile_id = serializers.IntegerField(source="worker_profile.id", read_only=True, default=None)
     onboarding_step = serializers.SerializerMethodField()
+    can_post_jobs = serializers.BooleanField(read_only=True)
 
     def get_onboarding_step(self, user):
         role = getattr(user.role, "role_key", None)
@@ -73,6 +74,7 @@ class UserSerializer(serializers.ModelSerializer):
             "customer_profile_id",
             "worker_profile_id",
             "onboarding_step",
+            "can_post_jobs",
             "is_verified",
             "created_at",
             "updated_at",

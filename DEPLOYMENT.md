@@ -31,3 +31,11 @@ This probe exercises the profile schema without exposing account data. A real
 Google session is still needed to confirm provider-to-dashboard behavior.
 
 Marketplace release: migrations for worker services, direct chat threads and direct job listings are additive and run automatically on deploy.
+
+## Job alerts and worker arrivals
+
+Customers start with job posting off. An admin can grant or revoke access in Users. Every new or edited public job goes through listing review. Approval creates one inbox alert per matching active worker whose saved map pin is within `JOB_ALERT_RADIUS_KM` (default 10 km). Workers can enable device notifications from the bell.
+
+Apply migrations before releasing the web app. Set `WEB_PUSH_PUBLIC_KEY` to the base64url uncompressed P-256 public point, `WEB_PUSH_PRIVATE_KEY` to the base64url VAPID private key or private PEM path, and `WEB_PUSH_SUBJECT` to the operator's mailto or HTTPS contact. Keep the private key only on the backend. Delivery begins after approval commits. Schedule `python manage.py deliver_job_alerts` once per minute against the same database to process overflow and retries. Browser push requires device permission and platform support. iOS supports it in installed Home Screen web apps.
+
+During an accepted booking the assigned worker can share their trip while GharWork is open. Only booking participants can read the latest fix. Fixes expire from view after two minutes. Stop sharing and booking state changes invalidate the sharing session.

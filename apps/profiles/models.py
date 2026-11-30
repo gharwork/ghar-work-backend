@@ -49,6 +49,7 @@ class WorkerProfile(models.Model):
     )
     verification_declined = models.BooleanField(default=False)
     is_verified_worker = models.BooleanField(default=False)
+    is_best_worker = models.BooleanField(default=False)
     show_phone = models.BooleanField(default=True)
     address_line = models.CharField(max_length=255, blank=True, default="")
     city = models.CharField(max_length=100, blank=True, default="")

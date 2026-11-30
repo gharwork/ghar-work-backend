@@ -1,4 +1,5 @@
 from django.urls import path
+from .location_view import BookingLocationView
 
 from apps.bookings.views import (
     BookingAcceptView,
@@ -12,6 +13,7 @@ from apps.bookings.views import (
 )
 
 urlpatterns = [
+    path("<int:id>/live-location/", BookingLocationView.as_view()),
     path("", BookingListView.as_view(), name="booking-list"),
     path("<int:id>/", BookingDetailView.as_view(), name="booking-detail"),
     path("<int:id>/accept/", BookingAcceptView.as_view(), name="booking-accept"),

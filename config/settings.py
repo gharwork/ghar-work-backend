@@ -255,6 +255,10 @@ SMS_GATEWAY_PASSWORD = config("SMS_GATEWAY_PASSWORD", default=config("GATEWAY_PA
 SMS_GATEWAY_ACTIVE_WITHIN_HOURS = config("SMS_GATEWAY_ACTIVE_WITHIN_HOURS", default=0, cast=int)
 
 # PRODUCTION SECURITY
+WEB_PUSH_PUBLIC_KEY = config("WEB_PUSH_PUBLIC_KEY", default="")
+WEB_PUSH_PRIVATE_KEY = config("WEB_PUSH_PRIVATE_KEY", default="")
+WEB_PUSH_SUBJECT = config("WEB_PUSH_SUBJECT", default="")
+JOB_ALERT_RADIUS_KM = config("JOB_ALERT_RADIUS_KM", default=10.0, cast=float)
 
 # Muvlk's developer application secret never enters a browser response.
 MUVLK_ENABLED = config("MUVLK_ENABLED", default=False, cast=bool)

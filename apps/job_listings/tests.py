@@ -24,7 +24,7 @@ class JobListingsAndSubmissionsTests(TestCase):
         self.cat_electric = ServiceCategory.objects.create(service_name="Electrical", service_key="electrical")
 
         # Customer setup
-        self.customer_user = User.objects.create_user(phone="+923001111111", first_name="Ali", last_name="Customer", role=self.customer_role)
+        self.customer_user = User.objects.create_user(phone="+923001111111", first_name="Ali", last_name="Customer", role=self.customer_role, can_post_jobs=True)
         self.customer_profile = CustomerProfile.objects.create(
             user=self.customer_user,
             first_name="Ali",

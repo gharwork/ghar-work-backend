@@ -24,7 +24,7 @@ class JobMarketTests(TestCase):
     def setUp(self):
         self.plumbing = testing.category("Plumbing")
         self.cleaning = testing.category("Cleaning")
-        self.customer = testing.customer()
+        self.customer = testing.customer(can_post_jobs=True)
         self.remote = testing.customer("Sana", city="Karachi", location=testing.KARACHI)
         self.worker = testing.worker()
         testing.offer(self.worker, self.plumbing)

@@ -1,4 +1,5 @@
 from django.db import transaction
+from django.contrib.auth import get_user_model
 
 from apps.common.constants import JobListingStatus, JobSubmissionStatus
 from apps.common.exceptions import (
@@ -13,6 +14,14 @@ from apps.profiles.models import CustomerProfile, WorkerProfile
 
 
 class JobListingService:
+    @staticmethod
+    def require_posting_access(user):
+        allowed = get_user_model().objects.select_for_update().filter(
+            pk=user.pk, role__role_key="CUSTOMER", can_post_jobs=True, is_active=True
+        ).first()
+        if not allowed:
+            raise ForbiddenDomainError("An administrator must enable job posting for your account.")
+
     @classmethod
     @transaction.atomic
     def create_listing(cls, customer_user, data):
@@ -20,6 +29,7 @@ class JobListingService:
         Creates a new JobListing for the authenticated customer.
         Increments customer's jobs_posted counter in the same transaction.
         """
+        cls.require_posting_access(customer_user)
         try:
             customer_profile = CustomerProfile.objects.select_for_update().get(user=customer_user)
         except CustomerProfile.DoesNotExist:
@@ -99,6 +109,7 @@ class JobListingService:
         """
         Customer edits own listing. Can only be edited while OPEN.
         """
+        cls.require_posting_access(customer_user)
         listing = cls.get_customer_listing(customer_user, listing_id, for_update=True)
 
         if listing.status not in (JobListingStatus.OPEN, JobListingStatus.PENDING_REVIEW, JobListingStatus.DECLINED):
@@ -106,6 +117,8 @@ class JobListingService:
                 f"Assigned and closed jobs cannot be edited. Current status: '{listing.status}'."
             )
 
+        if any(key in data and data[key] != getattr(listing, key) for key in ("service_category", "latitude", "longitude")):
+            listing.alerts.all().delete()
         for field, value in data.items():
             if field not in ("id", "customer_profile", "status", "created_at", "updated_at"):
                 setattr(listing, field, value)

@@ -6,6 +6,7 @@ from apps.common.api_response_builder import ApiResponse
 from apps.common.constants import JobListingStatus
 from apps.common.exceptions import ConflictDomainError
 from apps.job_listings.models import JobListing
+from apps.job_listings.services.alerts import publish_job_alerts
 from apps.job_listings.serializers import JobListingSerializer
 from apps.profiles.directory_serializers import WorkerServiceSerializer
 from apps.profiles.models import WorkerService
@@ -21,6 +22,9 @@ class Decision(serializers.Serializer):
 
 
 class ReviewView(AdminAPIView):
+    def published(self, item):
+        pass
+
     @transaction.atomic
     def post(self, request, id):
         form = Decision(data=request.data)
@@ -35,12 +39,17 @@ class ReviewView(AdminAPIView):
         result = self.approved if approved else "DECLINED"
         setattr(item, self.field, result)
         item.save(update_fields=[self.field, "updated_at"])
+        if approved:
+            self.published(item)
         AuditService.record(request, AuditAction.LISTING_REVIEWED, self.target, item,
                             note=data.get("note", ""), metadata={"status": result})
         return ApiResponse.success(message="Review saved.", data=self.serializer(item).data)
 
 
 class JobReview(ReviewView):
+    def published(self, item):
+        publish_job_alerts(item)
+
     model = JobListing
     field = "status"
     approved = JobListingStatus.OPEN
@@ -48,7 +57,8 @@ class JobReview(ReviewView):
     serializer = JobListingSerializer
 
     def can_publish(self, item):
-        return not item.is_direct and item.service_category.is_active and item.customer_profile.user.is_active
+        owner = item.customer_profile.user
+        return not item.is_direct and item.service_category.is_active and owner.is_active and owner.can_post_jobs
 
 
 class ServiceReview(ReviewView):

@@ -1,7 +1,7 @@
 from django.db import transaction
 from django.utils import timezone
 
-from apps.bookings.models import Booking, BookingStatusEvent
+from apps.bookings.models import Booking, BookingLocation, BookingStatusEvent
 from apps.bookings.state_machine import get_available_actions, get_transition_rule
 from apps.common.constants import (
     BookingStatus,
@@ -132,6 +132,8 @@ class BookingService:
 
         # Update booking timestamps & fields
         booking.status = to_status
+        if from_status == BookingStatus.IN_PROGRESS:
+            BookingLocation.objects.filter(booking=booking).delete()
 
         if rule.set_confirmed_at:
             booking.confirmed_at = timezone.now()

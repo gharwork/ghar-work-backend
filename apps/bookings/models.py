@@ -77,6 +77,15 @@ class Booking(models.Model):
         return f"Booking #{self.id} for {self.job_listing} ({self.status})"
 
 
+class BookingLocation(models.Model):
+    booking = models.OneToOneField(Booking, on_delete=models.CASCADE)
+    session = models.UUIDField()
+    latitude = models.FloatField(null=True)
+    longitude = models.FloatField(null=True)
+    accuracy = models.FloatField(null=True)
+    observed_at = models.DateTimeField(null=True)
+
+
 class BookingStatusEvent(models.Model):
     booking = models.ForeignKey(
         Booking,

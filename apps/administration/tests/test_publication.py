@@ -6,7 +6,7 @@ from apps.common import testing
 
 class PublicationTests(TestCase):
     def setUp(self):
-        self.customer = testing.customer()
+        self.customer = testing.customer(can_post_jobs=True)
         self.worker = testing.worker()
         self.category = testing.category()
         self.worker.worker_profile.categories.add(self.category)

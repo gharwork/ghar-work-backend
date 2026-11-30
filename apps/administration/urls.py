@@ -2,9 +2,13 @@ from django.urls import path
 
 from . import views
 from .views.site_theme import AdminThemeView
+from .views.posting_access import PostingAccessView
+from .views.worker_award import WorkerAward
 from .views.listing_review import JobReview, ServiceQueue, ServiceReview
 
 urlpatterns = [
+    path("workers/<int:id>/award/", WorkerAward.as_view()),
+    path("users/<int:id>/job-posting/", PostingAccessView.as_view()),
     path("settings/theme/", AdminThemeView.as_view(), name="admin-site-theme"),
     path("job-listings/<int:id>/review/", JobReview.as_view()),
     path("worker-services/", ServiceQueue.as_view()),

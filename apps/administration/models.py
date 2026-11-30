@@ -3,6 +3,7 @@ from django.db import models
 
 
 class AuditAction(models.TextChoices):
+    POSTING_ACCESS_CHANGED = "POSTING_ACCESS_CHANGED", "Job posting permission changed"
     THEME_UPDATED = "THEME_UPDATED", "Site colors updated"
     USER_ACTIVATED = "USER_ACTIVATED", "User activated"
     USER_DEACTIVATED = "USER_DEACTIVATED", "User deactivated"
@@ -79,5 +80,6 @@ class AdminCredential(models.Model):
 
 
 class SiteTheme(models.Model):
+    appearance = models.JSONField(default=dict, blank=True)
     light_accent = models.CharField(max_length=7, default="#6821f7")
     dark_accent = models.CharField(max_length=7, default="#c6a5ff")

@@ -45,6 +45,35 @@ class JobListing(models.Model):
         return f"{self.title} ({self.status})"
 
 
+class JobAlert(models.Model):
+    job = models.ForeignKey(JobListing, on_delete=models.CASCADE, related_name="alerts")
+    worker = models.ForeignKey(WorkerProfile, on_delete=models.CASCADE, related_name="job_alerts")
+    distance_km = models.FloatField()
+    read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["worker", "job"], name="one_job_alert_per_worker")]
+        indexes = [models.Index(fields=["worker", "-id"])]
+
+
+class PushDevice(models.Model):
+    worker = models.ForeignKey(WorkerProfile, on_delete=models.CASCADE, related_name="push_devices")
+    endpoint = models.URLField(max_length=2048, unique=True)
+    p256dh = models.CharField(max_length=90)
+    auth = models.CharField(max_length=24)
+
+
+class JobPushDelivery(models.Model):
+    alert = models.ForeignKey(JobAlert, on_delete=models.CASCADE)
+    device = models.ForeignKey(PushDevice, on_delete=models.CASCADE)
+    next_attempt = models.DateTimeField(db_index=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["alert", "device"], name="one_job_push_per_device")]
+
+
 class JobSubmission(models.Model):
     job_listing = models.ForeignKey(
         JobListing,

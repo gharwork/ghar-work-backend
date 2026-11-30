@@ -132,6 +132,7 @@ def _ordering(sort):
         "price_high": lambda s: (-s.price, distance(s)),
         "experience": lambda s: (-s.years_experience, distance(s)),
         "recommended": lambda s: (
+            not worker(s).is_best_worker,
             not worker(s).is_verified_worker,
             distance(s),
             -worker(s).jobs_completed,

@@ -114,6 +114,7 @@ class User(AbstractBaseUser):
     )
 
 
+    can_post_jobs = models.BooleanField(default=False)
     is_active = models.BooleanField(
         default=True,
     )

@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -19,6 +20,7 @@ from apps.common.utils.filters import (
 )
 from apps.common.utils.geo import haversine_distance
 from apps.job_listings.models import JobListing
+from apps.job_listings.services.listing_service import JobListingService
 from apps.profiles.models import WorkerProfile
 
 JOB_LISTING_TTL_DAYS = 14
@@ -131,6 +133,7 @@ class JobMarketService:
         return queryset.count()
 
     @staticmethod
+    @transaction.atomic
     def renew(customer_user, listing_id):
         listing = (
             JobListing.objects.select_related("customer_profile", "service_category")
@@ -139,6 +142,7 @@ class JobMarketService:
         )
         if listing is None:
             raise NotFoundDomainError("Job listing not found.")
+        JobListingService.require_posting_access(customer_user)
         if listing.status != JobListingStatus.OPEN:
             raise ConflictDomainError("Only open jobs can be renewed.")
         listing.save(update_fields=["updated_at"])

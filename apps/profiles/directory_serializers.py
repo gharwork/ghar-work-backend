@@ -69,6 +69,7 @@ class DirectoryWorkerSerializer(serializers.ModelSerializer):
             "bio",
             "city",
             "is_verified_worker",
+            "is_best_worker",
             "jobs_completed",
             "phone_available",
             "created_at",

@@ -90,6 +90,7 @@ class CustomerProfileSerializer(LocatedProfileSerializer):
 
 
 class WorkerProfileSerializer(LocatedProfileSerializer):
+    is_best_worker = serializers.BooleanField(read_only=True)
     first_name = serializers.CharField(required=False, max_length=150)
     last_name = serializers.CharField(required=False, max_length=150)
     categories = serializers.PrimaryKeyRelatedField(
@@ -122,6 +123,7 @@ class WorkerProfileSerializer(LocatedProfileSerializer):
             "starting_price",
             "is_verified_worker",
             "verification_declined",
+            "is_best_worker",
             "show_phone",
             "address_line",
             "city",
