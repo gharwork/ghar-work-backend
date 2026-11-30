@@ -39,10 +39,19 @@ class LocatedProfileSerializer(serializers.ModelSerializer):
             attrs = validate_profile_names(self, attrs)
         if self.instance is not None and set(attrs) == {"is_verified_worker"}:
             return attrs
-        for field, limit in (("latitude", 90), ("longitude", 180)):
-            value = attrs.get(field, getattr(self.instance, field, None))
-            if value is None or not -limit <= value <= limit:
-                raise serializers.ValidationError({field: "Choose a valid map location for this profile."})
+        def value(field):
+            return attrs.get(field, getattr(self.instance, field, None))
+
+        lat, lon = value("latitude"), value("longitude")
+        if lat is None and lon is None:
+            missing = {field: "Enter this field or choose a map location."
+                       for field in ("address_line", "city") if not (value(field) or "").strip()}
+            if missing:
+                raise serializers.ValidationError(missing)
+        else:
+            for field, coordinate, limit in (("latitude", lat, 90), ("longitude", lon, 180)):
+                if coordinate is None or not -limit <= coordinate <= limit:
+                    raise serializers.ValidationError({field: "Choose a valid map location for this profile."})
         return attrs
 
 

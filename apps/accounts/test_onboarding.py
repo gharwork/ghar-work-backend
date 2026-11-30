@@ -31,6 +31,22 @@ class OnboardingTests(TestCase):
     def test_me_requires_authentication(self):
         self.assertEqual(self.client.get("/api/v1/auth/me/").status_code, 401)
 
+    def test_manual_address_and_city_complete_signup_without_gps(self):
+        for role in ("CUSTOMER", "WORKER"):
+            self.user = User.objects.create_user(email=f"manual-{role}@example.invalid", role=self.roles[role])
+            self.me()
+            path = f"/api/v1/profiles/{role.lower()}s/"
+            body = {"first_name": "Ali", "last_name": "Khan", "address_line": "Mall Road"}
+            if role == "WORKER":
+                body["cnic_number"] = "35202-1234567-2"
+            self.assertEqual(self.client.post(path, body).status_code, 400)
+            body["city"] = "Lahore"
+            self.assertEqual(self.client.post(path, {**body, "latitude": 31}).status_code, 400)
+            saved = self.client.post(path, body)
+            self.assertEqual(saved.status_code, 201, saved.data)
+            self.assertIsNone(saved.data["data"]["latitude"])
+            self.assertEqual(self.me()["onboarding_step"], "ready")
+
     def test_new_account_and_role_choice_have_authoritative_next_steps(self):
         data = self.me()
         self.assertEqual(data["onboarding_step"], "choose_role")
