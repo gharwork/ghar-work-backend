@@ -3,6 +3,7 @@ from django.db import models
 
 
 class AuditAction(models.TextChoices):
+    THEME_UPDATED = "THEME_UPDATED", "Site colors updated"
     USER_ACTIVATED = "USER_ACTIVATED", "User activated"
     USER_DEACTIVATED = "USER_DEACTIVATED", "User deactivated"
     WORKER_VERIFIED = "WORKER_VERIFIED", "Worker verified"
@@ -18,6 +19,7 @@ class AuditAction(models.TextChoices):
 
 
 class AuditTarget(models.TextChoices):
+    SITE_THEME = "SITE_THEME", "Site colors"
     USER = "USER", "User"
     WORKER_PROFILE = "WORKER_PROFILE", "Worker profile"
     CUSTOMER_PROFILE = "CUSTOMER_PROFILE", "Customer profile"
@@ -74,3 +76,8 @@ class AdminCredential(models.Model):
 
     def __str__(self):
         return self.username
+
+
+class SiteTheme(models.Model):
+    light_accent = models.CharField(max_length=7, default="#6821f7")
+    dark_accent = models.CharField(max_length=7, default="#c6a5ff")

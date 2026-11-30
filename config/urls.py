@@ -47,9 +47,11 @@ def health_check(request):
 
 
 from apps.accounts.views import PhoneOTPRequestView, PhoneOTPVerifyView
+from apps.administration.views.site_theme import PublicThemeView
 
 
 urlpatterns = [
+    path("api/v1/site/theme/", PublicThemeView.as_view(), name="site-theme"),
     path("api/v1/phone/request-otp/", PhoneOTPRequestView.as_view()),
     path("api/v1/phone/verify-otp/", PhoneOTPVerifyView.as_view()),
     path("api/v1/chat/", include("apps.chat.urls")),
