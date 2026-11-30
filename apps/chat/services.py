@@ -5,6 +5,7 @@ import re
 import secrets
 import time
 from collections import namedtuple
+from datetime import datetime, timezone as dt_timezone
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.exceptions import InvalidSignature
 from django.conf import settings
@@ -347,7 +348,8 @@ def storage(user, ref, action, body, token, request_origin):
             Ciphertext.objects.create(conversation=conversation, recipient_id=recipient.user_id, device_id=recipient.device_id, message_id=envelope["id"], envelope=envelope, digest=digest, byte_size=len(serialized), retain_until=envelope["retainUntil"])
             inserted = True
         if inserted:
-            Conversation.objects.filter(pk=conversation.pk).update(last_activity=timezone.now())
+            sent_at = datetime.fromtimestamp(min(now(), max(e["createdAt"] for e in envelopes)) / 1000, dt_timezone.utc)
+            Conversation.objects.filter(pk=conversation.pk).filter(Q(last_activity__lt=sent_at) | Q(last_activity__isnull=True)).update(last_activity=sent_at)
         return {"inserted": inserted}
     require(action == "list")
     query = body["query"]

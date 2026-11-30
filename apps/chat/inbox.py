@@ -13,14 +13,14 @@ def full_name(profile, fallback):
     return f"{profile.first_name} {profile.last_name}".strip() if profile else fallback
 
 
-def booking_record(booking, user):
+def booking_record(booking, user, last_activity=None):
     peer = booking.worker_profile if booking.customer_profile.user_id == user.pk else booking.customer_profile
     return {"id": f"booking_{booking.pk}", "kind": "booking", "path": f"bookings/{booking.pk}", "bookingId": booking.pk,
             "threadId": None, "peerParticipantId": services.participant(peer.user_id),
             "name": full_name(peer, ""), "job": booking.job_listing.title,
             "service": booking.job_listing.service_category.service_name,
             "price": str(booking.price_snapshot), "status": booking.status,
-            "canSend": booking.status in services.LIVE}
+            "canSend": booking.status in services.LIVE, "lastActivity": last_activity or booking.created_at}
 
 
 def hire_summary(booking):
@@ -55,7 +55,7 @@ def thread_record(thread, user, peer_profile, bookings):
             "price": (booking and str(booking.price_snapshot)) or (context and context["price"]) or "",
             "status": "BLOCKED" if thread.blocked_by_id else "ACTIVE", "canSend": thread.blocked_by_id is None,
             "blockedByMe": thread.blocked_by_id == user.pk, "context": context, "hire": hire_summary(booking), "bookingIds": [b.pk for b in bookings],
-            "lastActivity": thread.last_activity}
+            "lastActivity": thread.last_activity or thread.created_at}
 
 
 def pair_bookings(customers, workers):
@@ -87,8 +87,8 @@ def legacy_bookings(user, after, direct_pairs):
                     .filter(Q(customer_profile__user=user) | Q(worker_profile__user=user))
                     .filter(status__in=services.READABLE, pk__gt=after).order_by("pk")[:101])
     page = bookings[:100]
-    opened = set(Conversation.objects.filter(booking_id__in=[b.pk for b in page]).values_list("booking_id", flat=True))
-    records = [booking_record(b, user) for b in page
+    opened = dict(Conversation.objects.filter(booking_id__in=[b.pk for b in page]).values_list("booking_id", "last_activity"))
+    records = [booking_record(b, user, opened.get(b.pk)) for b in page
                if b.pk in opened or (b.customer_profile.user_id, b.worker_profile.user_id) not in direct_pairs]
     return records, bookings[99].pk if len(bookings) > 100 else None
 

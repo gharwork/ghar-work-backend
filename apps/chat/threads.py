@@ -44,8 +44,8 @@ def open_thread(customer, worker, starter, **context):
     require(thread.blocked_by_id is None, "chat_blocked", 403)
     for field, value in context.items():
         setattr(thread, field, value)
-    thread.last_activity = timezone.now()
-    thread.save(update_fields=[*context, "last_activity"])
+    if context:
+        thread.save(update_fields=list(context))
     return thread
 
 
