@@ -29,19 +29,20 @@ def dispatch(job_id=None, limit=30):
         queue = queue.filter(alert__job_id=job_id)
     delivered = 0
     with PushSession() as session:
-        for row in queue.select_related("device", "alert__worker__user").order_by("id")[:limit]:
+        for row in queue.select_related("device__user__role", "alert__service").order_by("id")[:limit]:
             claimed = JobPushDelivery.objects.filter(pk=row.pk, next_attempt__lte=timezone.now()).update(
                 next_attempt=timezone.now() + timedelta(minutes=2), attempts=F("attempts") + 1)
             if not claimed:
                 continue
             device = row.device
-            if device.worker_id != row.alert.worker_id or not visible_alerts(row.alert.worker.user).filter(pk=row.alert_id, read=False).exists():
+            if not visible_alerts(device.user).filter(pk=row.alert_id, read=False).exists():
                 row.delete()
                 continue
             try:
                 response = webpush(
                     subscription_info={"endpoint": device.endpoint, "keys": {"p256dh": device.p256dh, "auth": device.auth}},
-                    data=json.dumps({"job": row.alert.job_id, "alert": row.alert_id}),
+                    data=json.dumps({"job": row.alert.job_id, "alert": row.alert_id,
+                                     **({"worker": row.alert.service.worker_profile_id} if row.alert.service_id else {})}),
                     vapid_private_key=settings.WEB_PUSH_PRIVATE_KEY,
                     vapid_claims={"sub": settings.WEB_PUSH_SUBJECT}, ttl=3600,
                     timeout=4, requests_session=session,

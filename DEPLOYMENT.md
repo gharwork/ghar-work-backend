@@ -34,7 +34,7 @@ Marketplace release: migrations for worker services, direct chat threads and dir
 
 ## Job alerts and worker arrivals
 
-Customers start with job posting off. An admin can grant or revoke access in Users. Every new or edited public job goes through listing review. Approval creates one inbox alert per matching active worker whose saved map pin is within `JOB_ALERT_RADIUS_KM` (default 10 km). Workers can enable device notifications from the bell.
+Customers start with job posting off. An admin can grant or revoke access in Users. Every new or edited public job goes through listing review. Job approval alerts all matching active workers with an approved service and saved map pins within 20 km, nearest first. Service approval matches existing open jobs and alerts the worker and each matching job owner. A pin is needed for distance-based matching. Both roles can enable device notifications from the bell on Home.
 
 Apply migrations before releasing the web app. Set `WEB_PUSH_PUBLIC_KEY` to the base64url uncompressed P-256 public point, `WEB_PUSH_PRIVATE_KEY` to the base64url VAPID private key or private PEM path, and `WEB_PUSH_SUBJECT` to the operator's mailto or HTTPS contact. Keep the private key only on the backend. Delivery begins after approval commits. Schedule `python manage.py deliver_job_alerts` once per minute against the same database to process overflow and retries. Browser push requires device permission and platform support. iOS supports it in installed Home Screen web apps.
 

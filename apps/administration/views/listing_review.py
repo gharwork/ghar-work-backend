@@ -6,7 +6,7 @@ from apps.common.api_response_builder import ApiResponse
 from apps.common.constants import JobListingStatus
 from apps.common.exceptions import ConflictDomainError
 from apps.job_listings.models import JobListing
-from apps.job_listings.services.alerts import publish_job_alerts
+from apps.job_listings.services.alerts import publish_job_alerts, publish_service_alerts
 from apps.job_listings.serializers import JobListingSerializer
 from apps.profiles.directory_serializers import WorkerServiceSerializer
 from apps.profiles.models import WorkerService
@@ -48,7 +48,7 @@ class ReviewView(AdminAPIView):
 
 class JobReview(ReviewView):
     def published(self, item):
-        publish_job_alerts(item)
+        transaction.on_commit(lambda: publish_job_alerts(item.pk), robust=True)
 
     model = JobListing
     field = "status"
@@ -62,6 +62,9 @@ class JobReview(ReviewView):
 
 
 class ServiceReview(ReviewView):
+    def published(self, item):
+        transaction.on_commit(lambda: publish_service_alerts(item.pk), robust=True)
+
     model = WorkerService
     field = "review_status"
     approved = WorkerService.Review.APPROVED

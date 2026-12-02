@@ -75,6 +75,9 @@ class WorkerCatalogService:
         if changed:
             service.save(update_fields=[*changed, "updated_at"])
             sync_profile_summary(profile)
+            if changed == ["is_active"] and service.is_active and service.review_status == WorkerService.Review.APPROVED:
+                from apps.job_listings.services.alerts import publish_service_alerts
+                transaction.on_commit(lambda: publish_service_alerts(service.pk), robust=True)
         return service
 
     @transaction.atomic

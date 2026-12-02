@@ -43,8 +43,9 @@ class JobAlertTests(TestCase):
         self.allow()
         job = self.create_job().data["data"]
         self.assertFalse(JobAlert.objects.exists())
-        result = self.as_user(self.admin).post(f"/api/v1/admin/job-listings/{job['id']}/review/",
-                                            {"decision": "APPROVE", "updated_at": job["updated_at"]})
+        with patch("apps.job_listings.services.push.dispatch"), self.captureOnCommitCallbacks(execute=True):
+            result = self.as_user(self.admin).post(f"/api/v1/admin/job-listings/{job['id']}/review/",
+                                                {"decision": "APPROVE", "updated_at": job["updated_at"]})
         self.assertEqual(result.status_code, 200, result.data)
         return job["id"]
 
@@ -86,6 +87,38 @@ class JobAlertTests(TestCase):
         self.assertEqual(self.client.get(self.bell).data["unread"], 0)
         JobListing.objects.filter(pk=job).update(status="ASSIGNED")
         self.assertEqual(self.as_user(self.b).get(self.bell).data["data"], [])
+
+    def test_matching_reaches_all_workers_up_to_twenty_kilometres_in_order(self):
+        workers = []
+        for index, offset in enumerate((0.055, 0.105, 0.155, 0.195)):
+            worker = testing.worker(f"Worker {index}", location=(testing.LAHORE[0] + offset, testing.LAHORE[1]))
+            testing.offer(worker, self.electric)
+            workers.append(worker.worker_profile.pk)
+        job = self.publish()
+        alerted = list(JobAlert.objects.filter(job_id=job).order_by("id").values_list("worker_id", flat=True))
+        self.assertEqual(alerted[-3:], workers[:3])
+        self.assertNotIn(workers[3], alerted)
+
+    def test_new_service_alerts_the_worker_and_only_the_matching_job_owner(self):
+        job = self.publish()
+        newcomer = testing.worker("New professional")
+        offer = self.as_user(newcomer).post("/api/v1/profiles/worker-services/",
+                                          {"category": self.electric.pk, "price": 1800}, format="json")
+        self.assertEqual(offer.status_code, 201, offer.data)
+        service = offer.data["data"]
+        self.assertEqual(self.client.get(self.bell).data["unread"], 0)
+        with self.captureOnCommitCallbacks(execute=True):
+            reviewed = self.as_user(self.admin).post(f"/api/v1/admin/worker-services/{service['id']}/review/",
+                                                    {"decision": "APPROVE", "updated_at": service["updated_at"]})
+        self.assertEqual(reviewed.status_code, 200, reviewed.data)
+        self.assertEqual(self.as_user(newcomer).get(self.bell).data["data"][0]["job"], job)
+        customer_bell = "/api/v1/customer/job-alerts/"
+        item = self.as_user(self.customer).get(customer_bell).data["data"][0]
+        self.assertEqual((item["job"], item["worker_profile"]), (job, newcomer.worker_profile.pk))
+        read = f"{customer_bell}{item['id']}/read/"
+        outsider = testing.customer("Unrelated")
+        self.assertEqual(self.as_user(outsider).post(read).status_code, 404)
+        self.assertEqual(self.as_user(self.customer).post(read).status_code, 200)
 
     @override_settings(WEB_PUSH_PUBLIC_KEY="public", WEB_PUSH_PRIVATE_KEY="private", WEB_PUSH_SUBJECT="mailto:ops@example.invalid")
     def test_device_registration_delivery_and_retry(self):

@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives.asymmetric import ec
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
@@ -12,8 +13,7 @@ from rest_framework.views import APIView
 from apps.common.api_response_builder import ApiResponse
 from apps.common.custom_pagination import StandardResultsPagination
 from apps.common.exceptions import ConflictDomainError, ValidationDomainError
-from apps.common.permissions import IsWorker
-from apps.profiles.models import WorkerProfile
+from apps.common.permissions import IsCustomer, IsWorker
 from .models import PushDevice
 from .services.alerts import visible_alerts
 from .services.push import configured
@@ -30,10 +30,18 @@ class WorkerAlerts(APIView):
             "id": item.pk, "job": item.job_id, "title": item.job.title,
             "category": item.job.service_category.service_name, "distance_km": item.distance_km,
             "read": item.read, "created_at": item.created_at,
+            **({"worker_profile": item.service.worker_profile_id,
+                "worker_name": f"{item.service.worker_profile.first_name} {item.service.worker_profile.last_name}".strip()}
+               if item.service_id else {}),
         } for item in page])
         response.data.update(unread=rows.filter(read=False).count(),
                              push_key=settings.WEB_PUSH_PUBLIC_KEY if configured() else "")
         return response
+
+
+class CustomerAlerts(WorkerAlerts):
+    permission_classes = [IsCustomer]
+
 
 class ReadWorkerAlert(APIView):
     permission_classes = [IsWorker]
@@ -44,6 +52,10 @@ class ReadWorkerAlert(APIView):
             item.read = True
             item.save(update_fields=["read"])
         return ApiResponse.success(data={"read": True})
+
+
+class ReadCustomerAlert(ReadWorkerAlert):
+    permission_classes = [IsCustomer]
 
 
 class PushSubscription(serializers.Serializer):
@@ -88,16 +100,20 @@ class WorkerPushDevice(APIView):
         form = PushSubscription(data=request.data)
         form.is_valid(raise_exception=True)
         data = form.validated_data
-        worker = get_object_or_404(WorkerProfile.objects.select_for_update(), user=request.user)
-        existing = PushDevice.objects.filter(worker=worker, endpoint=data["endpoint"]).first()
-        if existing is None and worker.push_devices.count() >= 12:
+        user = get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        existing = user.job_push_devices.filter(endpoint=data["endpoint"]).exists()
+        if not existing and user.job_push_devices.count() >= 12:
             raise ValidationDomainError("Remove an old device before adding another.")
         device, _ = PushDevice.objects.get_or_create(endpoint=data["endpoint"], defaults={
-            "worker": worker, "p256dh": data["p256dh"], "auth": data["auth"]})
-        if device.worker_id != worker.pk or device.p256dh != data["p256dh"] or device.auth != data["auth"]:
+            "user": user, "p256dh": data["p256dh"], "auth": data["auth"]})
+        if device.user_id != user.pk or device.p256dh != data["p256dh"] or device.auth != data["auth"]:
             raise ConflictDomainError("Turn device notifications off, then enable them again.")
         return ApiResponse.success(data={"enabled": True})
 
     def delete(self, request):
-        PushDevice.objects.filter(worker__user=request.user, endpoint=request.data.get("endpoint", "")).delete()
+        PushDevice.objects.filter(user=request.user, endpoint=request.data.get("endpoint", "")).delete()
         return ApiResponse.success(data={"enabled": False})
+
+
+class CustomerPushDevice(WorkerPushDevice):
+    permission_classes = [IsCustomer]
