@@ -13,6 +13,17 @@ from apps.job_listings.models import JobListing, JobSubmission
 from apps.profiles.models import CustomerProfile, WorkerProfile
 
 
+def validate_location(address, latitude, longitude):
+    if latitude is None and longitude is None:
+        if not address.strip():
+            raise ValidationDomainError("Enter the job address or choose a map location.",
+                                        {"formatted_address": ["Enter an address or choose a map location."]})
+        return
+    if latitude is None or longitude is None or not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+        raise ValidationDomainError("Choose a valid map location for this job.",
+                                    {"latitude": ["Choose a valid map pin or use the address alone."]})
+
+
 class JobListingService:
     @staticmethod
     def require_posting_access(user):
@@ -39,23 +50,18 @@ class JobListingService:
         data["customer_profile"] = customer_profile
         data["status"] = JobListingStatus.PENDING_REVIEW
 
-        # Auto-inherit location from customer_profile if not explicitly passed
-        if not data.get("formatted_address") or not str(data.get("formatted_address")).strip():
-            if customer_profile.formatted_address:
-                data["formatted_address"] = customer_profile.formatted_address
-            else:
-                raise ValidationDomainError("Service address is required. Please provide formatted_address or update your profile address.")
-
+        address = data.get("formatted_address", "").strip()
+        if not address and "latitude" not in data and "longitude" not in data:
+            address = customer_profile.formatted_address or ", ".join(
+                part for part in (customer_profile.address_line, customer_profile.city) if part
+            )
+            if customer_profile.latitude is not None and customer_profile.longitude is not None:
+                data.update(latitude=customer_profile.latitude, longitude=customer_profile.longitude,
+                            place_id=customer_profile.place_id)
+        data["formatted_address"] = address
+        validate_location(address, data.get("latitude"), data.get("longitude"))
         if data.get("latitude") is None:
-            data["latitude"] = customer_profile.latitude
-        if data.get("longitude") is None:
-            data["longitude"] = customer_profile.longitude
-        if not data.get("place_id"):
-            data["place_id"] = customer_profile.place_id
-
-        for field, limit in (("latitude", 90), ("longitude", 180)):
-            if data[field] is None or not -limit <= data[field] <= limit:
-                raise ValidationDomainError("Choose a valid location for this job.", {field: ["A map location is required."]})
+            data["place_id"] = ""
         listing = JobListing.objects.create(**data)
 
         customer_profile.jobs_posted += 1
@@ -117,15 +123,19 @@ class JobListingService:
                 f"Assigned and closed jobs cannot be edited. Current status: '{listing.status}'."
             )
 
+        data = data.copy()
+        address_changed = "formatted_address" in data and data["formatted_address"] != listing.formatted_address
+        if address_changed and "latitude" not in data and "longitude" not in data:
+            data.update(latitude=None, longitude=None, place_id="")
         if any(key in data and data[key] != getattr(listing, key) for key in ("service_category", "latitude", "longitude")):
             listing.alerts.all().delete()
         for field, value in data.items():
             if field not in ("id", "customer_profile", "status", "created_at", "updated_at"):
                 setattr(listing, field, value)
 
-        if (listing.latitude is None or listing.longitude is None or
-                not -90 <= listing.latitude <= 90 or not -180 <= listing.longitude <= 180):
-            raise ValidationDomainError("Choose a valid location for this job.")
+        validate_location(listing.formatted_address, listing.latitude, listing.longitude)
+        if listing.latitude is None:
+            listing.place_id = ""
         listing.status = JobListingStatus.PENDING_REVIEW
         listing.save()
         return listing

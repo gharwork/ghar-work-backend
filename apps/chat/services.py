@@ -12,7 +12,6 @@ from django.conf import settings
 from django.core import signing
 from django.db import transaction
 from django.db.models import Q, Sum
-from django.utils import timezone
 from apps.bookings.models import Booking
 from .control import control, require, ChatError
 from .models import Conversation, Enrollment, InboxDevice, Session, DeviceAccess, Ciphertext
@@ -198,7 +197,8 @@ def authorize(user, ref, body, request_origin):
         snapshot = control("/sessions", "POST", {"ttlSeconds": 86400, "maxParticipants": 2}, idempotency_key=creation_key)
         remember_snapshot(conversation, snapshot)
     enroll_offline_peer(scope, conversation, user, request_origin, snapshot)
-    grant = control(f'/sessions/{snapshot["sessionId"]}/participants', "POST", {**body, "ttlSeconds": 600, "operations": ["signaling:join", "signaling:send"]})
+    # The SDK checks its ten-minute grant limit against the browser clock.
+    grant = control(f'/sessions/{snapshot["sessionId"]}/participants', "POST", {**body, "ttlSeconds": 540, "operations": ["signaling:join", "signaling:send"]})
     snapshot = control(f'/sessions/{snapshot["sessionId"]}')
     remember_snapshot(conversation, snapshot)
     return {"grant": grant, "session": snapshot}
@@ -334,6 +334,7 @@ def storage(user, ref, action, body, token, request_origin):
         sessions = {s.pk: s for s in Session.objects.filter(conversation=conversation)}
         rows.filter(retain_until__lte=now()).delete()
         inserted = False
+        recipient_saved = False
         members = {participant(e.user_id): e for e in Enrollment.objects.filter(conversation=conversation, revoked=False)}
         for envelope in envelopes:
             serialized = validate_envelope(envelope, enrolled, sessions)
@@ -347,6 +348,10 @@ def storage(user, ref, action, body, token, request_origin):
             require(rows.count() < 10000 and (rows.aggregate(total=Sum("byte_size"))["total"] or 0) + len(serialized) <= 33554432, "chat_storage_capacity", 429)
             Ciphertext.objects.create(conversation=conversation, recipient_id=recipient.user_id, device_id=recipient.device_id, message_id=envelope["id"], envelope=envelope, digest=digest, byte_size=len(serialized), retain_until=envelope["retainUntil"])
             inserted = True
+            recipient_saved |= envelope["copy"] == "recipient"
+        if recipient_saved and not conversation.booking_id and not conversation.has_messages:
+            conversation.has_messages = True
+            conversation.save(update_fields=["has_messages"])
         if inserted:
             sent_at = datetime.fromtimestamp(min(now(), max(e["createdAt"] for e in envelopes)) / 1000, dt_timezone.utc)
             Conversation.objects.filter(pk=conversation.pk).filter(Q(last_activity__lt=sent_at) | Q(last_activity__isnull=True)).update(last_activity=sent_at)

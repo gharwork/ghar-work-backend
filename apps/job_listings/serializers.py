@@ -107,6 +107,9 @@ class JobListingUpdateSerializer(serializers.ModelSerializer):
         queryset=ServiceCategory.objects.filter(is_active=True),
         required=False,
     )
+    formatted_address = serializers.CharField(
+        required=False, allow_blank=True, max_length=500
+    )
 
     class Meta:
         model = JobListing

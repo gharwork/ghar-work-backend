@@ -10,6 +10,7 @@ class Conversation(models.Model):
     worker_service = models.ForeignKey("profiles.WorkerService", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     started_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     blocked_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    has_messages = models.BooleanField(default=False)
     last_activity = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

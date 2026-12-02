@@ -63,9 +63,14 @@ def pair_bookings(customers, workers):
         customer_profile__user_id__in=customers, worker_profile__user_id__in=workers).order_by("pk")
 
 
+def visible_direct_threads(user):
+    return (Conversation.objects.filter(booking__isnull=True)
+            .filter(Q(customer=user) | Q(worker=user))
+            .filter(Q(started_by=user) | Q(has_messages=True)))
+
+
 def direct_threads(user):
-    threads = list(Conversation.objects.select_related("job_listing__service_category", "worker_service__category")
-                   .filter(booking__isnull=True).filter(Q(customer=user) | Q(worker=user))
+    threads = list(visible_direct_threads(user).select_related("job_listing__service_category", "worker_service__category")
                    .order_by("-last_activity", "-pk")[:MAX_THREADS])
     customers = {t.customer_id for t in threads}
     workers = {t.worker_id for t in threads}
@@ -96,7 +101,7 @@ def legacy_bookings(user, after, direct_pairs):
 def conversations(user, after):
     threads, pairs = direct_threads(user) if after == 0 else ([], set())
     if after:
-        pairs = set(Conversation.objects.filter(booking__isnull=True).filter(Q(customer=user) | Q(worker=user)).values_list("customer_id", "worker_id"))
+        pairs = set(visible_direct_threads(user).values_list("customer_id", "worker_id"))
     bookings, following = legacy_bookings(user, after, pairs)
     return threads + bookings, following
 

@@ -130,6 +130,34 @@ class ChatTests(TestCase):
         self.assertEqual(self.post("history/save/", {"scope": self.scope, "envelopes": [recipient, sender]}).status_code, 400)
         self.assertEqual(Ciphertext.objects.count(), 0)
 
+    def test_direct_thread_appears_only_after_recipient_copy_is_saved(self):
+        self.conversation.booking = None
+        self.conversation.customer = self.customer
+        self.conversation.worker = self.worker
+        self.conversation.started_by = self.customer
+        self.conversation.save()
+        self.booking.status = "PENDING_CONFIRMATION"
+        self.booking.save()
+        self.base = f"/api/v1/chat/threads/{self.conversation.pk}/"
+        self.scope = scope_for(self.conversation, self.enrolled)
+
+        def recipient_threads():
+            recipient = APIClient()
+            recipient.force_authenticate(self.worker)
+            return recipient.get("/api/v1/chat/bootstrap/").data["data"]["conversations"]
+
+        self.assertEqual(recipient_threads(), [])
+        sender = self.envelope(True)
+        self.assertEqual(self.post("history/save/", {"scope": self.scope, "envelopes": [sender]}).status_code, 200)
+        self.assertEqual(recipient_threads(), [])
+        recipient = self.envelope()
+        self.assertEqual(self.post("history/save/", {"scope": self.scope, "envelopes": [recipient, {**sender, "ciphertext": None}]}).status_code, 400)
+        self.assertEqual(recipient_threads(), [])
+        self.assertEqual(self.post("history/save/", {"scope": self.scope, "envelopes": [recipient, sender]}).status_code, 200)
+        self.assertEqual([record["threadId"] for record in recipient_threads()], [self.conversation.pk])
+        Ciphertext.objects.all().delete()
+        self.assertEqual([record["threadId"] for record in recipient_threads()], [self.conversation.pk])
+
     def test_conversation_reopens_after_a_year_with_same_approved_devices(self):
         self.booking.status = "DONE"; self.booking.save()
         future = now() + 366 * 86400000

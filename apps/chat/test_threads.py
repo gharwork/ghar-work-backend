@@ -44,7 +44,8 @@ class ThreadTests(TestCase):
         self.assertEqual((record["kind"], record["name"], record["canSend"]), ("direct", "Bilal Worker", True))
         self.assertEqual(record["context"]["type"], "service")
         self.assertEqual(record["path"], f"threads/{record['threadId']}")
-        self.assertEqual(self.inbox(self.worker)[0]["name"], "Ayesha Customer")
+        self.assertEqual(self.inbox(self.customer), [record])
+        self.assertEqual(self.inbox(self.worker), [])
 
     def test_one_thread_per_pair_whichever_side_starts(self):
         first = self.from_profile().json()["data"]["threadId"]
@@ -52,6 +53,8 @@ class ThreadTests(TestCase):
         self.assertEqual(second["threadId"], first)
         self.assertEqual(second["context"], {"type": "job", "id": self.job.pk, "title": "Fix kitchen leak",
                                              "service": "Plumbing", "categoryId": self.plumbing.pk, "price": "3000.00"})
+        self.assertEqual(self.client.get(f"{THREADS}{first}/").json()["data"], second)
+        self.assertEqual(self.inbox(self.worker), [])
         self.assertEqual(Conversation.objects.count(), 1)
 
     def test_only_verified_workers_may_message_job_posters(self):
@@ -79,6 +82,7 @@ class ThreadTests(TestCase):
         outsider = testing.customer("Outsider")
         self.assertEqual(self.post(outsider, f"{THREADS}{thread_id}/authorize/", {}).status_code, 404)
         self.assertEqual(self.post(outsider, f"{THREADS}{thread_id}/block/", {"blocked": True}).status_code, 404)
+        self.assertEqual(self.client.get(f"{THREADS}{thread_id}/").status_code, 404)
         self.assertEqual(self.inbox(outsider), [])
 
     def test_block_stops_messages_and_only_blocker_unblocks(self):
@@ -118,7 +122,7 @@ class HireTests(ThreadTests):
         self.assertEqual(record["hire"], {"id": booking.pk, "status": "PENDING_CONFIRMATION", "price": "2500.00",
                                           "title": "Fix kitchen leak", "active": True})
         self.assertEqual(record["bookingIds"], [booking.pk])
-        self.assertEqual(len(self.inbox(self.customer)), 1)
+        self.assertEqual(self.inbox(self.customer), [])
 
     def test_hire_from_service_thread_creates_private_listing(self):
         thread_id = self.from_profile(service_id=self.service.pk).json()["data"]["threadId"]
@@ -146,4 +150,5 @@ class HireTests(ThreadTests):
         self.assertEqual(self.post(self.customer, f"/api/v1/bookings/{booking_id}/complete/").status_code, 200)
         self.worker.worker_profile.refresh_from_db()
         self.assertEqual(self.worker.worker_profile.jobs_completed, 1)
-        self.assertFalse(self.inbox(self.customer)[0]["hire"]["active"])
+        self.assertFalse(self.inbox(self.worker)[0]["hire"]["active"])
+        self.assertEqual(self.inbox(self.customer)[0]["bookingId"], booking_id)

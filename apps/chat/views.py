@@ -90,6 +90,12 @@ class ThreadStart(ChatView):
         return self.result(inbox.single_thread(thread, request.user))
 
 
+class ThreadDetail(ChatView):
+    def get(self, request, thread_id):
+        thread = services.membership(request.user, self.ref()).conversation
+        return self.result(inbox.single_thread(thread, request.user))
+
+
 class ThreadBlock(ChatView):
     def post(self, request, thread_id):
         require(isinstance(request.data, dict) and set(request.data) == {"blocked"})

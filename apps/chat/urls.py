@@ -17,6 +17,7 @@ urlpatterns = [
     path("device/", views.Device.as_view()),
     path("bootstrap/", views.Bootstrap.as_view()),
     path("threads/", views.ThreadStart.as_view()),
+    path("threads/<int:thread_id>/", views.ThreadDetail.as_view()),
     path("threads/<int:thread_id>/block/", views.ThreadBlock.as_view()),
     path("threads/<int:thread_id>/report/", views.ThreadReport.as_view()),
     path("threads/<int:thread_id>/hire/", views.ThreadHire.as_view()),

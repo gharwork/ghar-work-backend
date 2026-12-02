@@ -102,6 +102,29 @@ class JobListingsAndSubmissionsTests(TestCase):
         self.assertEqual(listing.latitude, 31.5204)
         self.assertEqual(listing.longitude, 74.3587)
 
+    def test_job_location_accepts_an_address_or_a_complete_pin(self):
+        self.client.force_authenticate(user=self.customer_user)
+        url = "/api/v1/customer/job-listings/"
+        base = {"service_category": self.cat_plumbing.id, "title": "Repair a pipe"}
+        for location in (
+            {"formatted_address": "DHA, Karachi", "latitude": None, "longitude": None},
+            {"formatted_address": "", "latitude": 24.86, "longitude": 67.00},
+        ):
+            response = self.client.post(url, {**base, **location}, format="json")
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+            listing = JobListing.objects.get(pk=response.data["data"]["id"])
+            for field, value in location.items():
+                self.assertEqual(getattr(listing, field), value)
+        detail = f"{url}{listing.pk}/"
+        response = self.client.patch(detail, {"formatted_address": "Gulshan, Karachi"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        listing.refresh_from_db()
+        self.assertIsNone(listing.latitude)
+        self.assertIsNone(listing.longitude)
+        for invalid in ({"latitude": 24.86}, {"latitude": None, "longitude": None}):
+            response = self.client.post(url, {**base, **invalid}, format="json")
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, response.data)
+
     def test_customer_requesting_another_customer_listing_gets_404(self):
         listing = JobListing.objects.create(
             customer_profile=self.other_customer_profile,
