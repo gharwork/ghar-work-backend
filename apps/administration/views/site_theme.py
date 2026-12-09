@@ -1,5 +1,4 @@
 import re
-from urllib.parse import urlsplit
 from django.db import transaction
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny
@@ -7,22 +6,9 @@ from rest_framework.views import APIView
 
 from apps.common.api_response_builder import ApiResponse
 from ..models import AuditAction, AuditTarget, SiteTheme
+from ..serializers import ImageSource
 from ..services import AuditService
 from .base import AdminAPIView
-
-
-class ImageSource(serializers.CharField):
-    def to_internal_value(self, data):
-        value = super().to_internal_value(data)
-        if value in ("/home-interior.webp", "/home-repair.webp", "/home-cleaning.webp", "/home-plumbing.webp"):
-            return value
-        try:
-            url = urlsplit(value)
-            if url.scheme == "https" and url.hostname and not url.username and not url.password:
-                return value
-        except ValueError:
-            pass
-        raise serializers.ValidationError("Use an HTTPS image URL or a built-in photo.")
 
 
 class AppearanceSerializer(serializers.Serializer):
@@ -39,7 +25,7 @@ class AppearanceSerializer(serializers.Serializer):
     worker_hidden = serializers.MultipleChoiceField(choices=["jobs", "bookings", "services", "verification", "messages", "account", "settings"], required=False)
 
     def validate_category_images(self, value):
-        if len(value) > 250 or any(not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", key) for key in value):
+        if len(value) > 250 or any(not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", key) for key in value):
             raise serializers.ValidationError("Choose valid categories.")
         return value
 

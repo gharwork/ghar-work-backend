@@ -1,4 +1,4 @@
-from apps.administration.models import AuditAction, AuditLog
+from apps.administration.models import AuditAction, AuditLog, SiteTheme
 from apps.categories.models import ServiceCategory
 from .base import BASE, AdminTestCase
 
@@ -42,6 +42,34 @@ class CategoryAdminTests(AdminTestCase):
             self.assertEqual(self.client.post(URL, body, format="json").status_code, 400, body)
         self.assertEqual(self.client.post(URL, {"service_name": "!!!"}, format="json").status_code, 400)
         self.assertEqual(ServiceCategory.objects.count(), 1)
+
+    def test_category_image_is_visible_and_can_be_replaced_or_cleared(self):
+        plumbing_image = "https://example.com/plumbing.webp"
+        SiteTheme.objects.create(pk=1, appearance={"shadow": "flat", "category_images": {"PLUMBING": plumbing_image}})
+        image_url = "https://example.com/fan.webp"
+        created = self.client.post(URL, {"service_name": "Fan Repair", "image_url": image_url}, format="json")
+        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.data["data"]["image_url"], image_url)
+        category_url = f'{URL}{created.data["data"]["id"]}/'
+        rows = self.client.get(URL).data["data"]
+        self.assertEqual({row["service_key"]: row["image_url"] for row in rows}, {"FAN_REPAIR": image_url, "PLUMBING": plumbing_image})
+
+        replacement = "/home-repair.webp"
+        self.assertEqual(self.client.patch(category_url, {"image_url": replacement}, format="json").status_code, 200)
+        public_theme = "/api/v1/site/theme/"
+        appearance = self.client.get(public_theme).data["data"]["appearance"]
+        self.assertEqual(appearance, {"shadow": "flat", "category_images": {"PLUMBING": plumbing_image, "FAN_REPAIR": replacement}})
+        self.assertEqual(self.client.patch(category_url, {"image_url": ""}, format="json").data["data"]["image_url"], "")
+        self.assertEqual(self.client.get(public_theme).data["data"]["appearance"]["category_images"], {"PLUMBING": plumbing_image})
+
+    def test_invalid_category_image_leaves_the_category_unchanged(self):
+        response = self.client.patch(
+            f"{URL}{self.category.pk}/", {"service_name": "Pipes", "image_url": "file:///tmp/private"}, format="json"
+        )
+        self.assertEqual(response.status_code, 400)
+        self.category.refresh_from_db()
+        self.assertEqual(self.category.service_name, "Plumbing")
+        self.assertFalse(SiteTheme.objects.exists())
 
     def test_update_renames_and_deactivates(self):
         response = self.client.patch(

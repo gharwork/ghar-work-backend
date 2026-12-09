@@ -5,6 +5,7 @@ from django.db.models import Count, Q
 
 from apps.categories.models import ServiceCategory
 from apps.common.exceptions import ConflictDomainError, NotFoundDomainError, ValidationDomainError
+from ..models import SiteTheme
 
 
 def derive_key(name):
@@ -51,7 +52,7 @@ class CategoryAdminService:
 
     @classmethod
     @transaction.atomic
-    def create(cls, service_name, service_key=""):
+    def create(cls, service_name, service_key="", image_url=""):
         name = service_name.strip()
         key = (service_key or "").strip().upper() or derive_key(name)
         if not key:
@@ -60,11 +61,13 @@ class CategoryAdminService:
             )
         cls.ensure_unique(name=name, key=key)
         category = ServiceCategory.objects.create(service_name=name, service_key=key)
+        if image_url:
+            cls.update_image(key, image_url)
         return cls.get(category.id)
 
     @classmethod
     @transaction.atomic
-    def update(cls, category_id, service_name=None, is_active=None):
+    def update(cls, category_id, service_name=None, is_active=None, image_url=None):
         category = cls.get(category_id, for_update=True)
         changes = {}
         if service_name is not None and service_name.strip() != category.service_name:
@@ -75,6 +78,26 @@ class CategoryAdminService:
         if is_active is not None and is_active != category.is_active:
             changes["is_active"] = {"from": category.is_active, "to": is_active}
             category.is_active = is_active
+        fields = [*changes, "updated_at"]
+        if image_url is not None:
+            image_change = cls.update_image(category.service_key, image_url)
+            if image_change is not None:
+                changes["image_url"] = image_change
         if changes:
-            category.save(update_fields=[*changes, "updated_at"])
+            category.save(update_fields=fields)
         return cls.get(category.id), changes
+
+    @staticmethod
+    def update_image(key, image_url):
+        theme, _ = SiteTheme.objects.select_for_update().get_or_create(pk=1)
+        images = theme.appearance.get("category_images", {})
+        previous = images.get(key, "")
+        if previous == image_url:
+            return None
+        if image_url:
+            images[key] = image_url
+        else:
+            images.pop(key, None)
+        theme.appearance["category_images"] = images
+        theme.save(update_fields=["appearance"])
+        return {"from": previous, "to": image_url}
